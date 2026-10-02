@@ -63,3 +63,14 @@ def test_handcrafted_flags():
     f = handcrafted("```python\ndef f(): return 1\n```")
     assert f[2] == 1.0
     assert handcrafted("Q?\nA. x\nB. y")[5] == 1.0
+
+
+def test_length_probs_pick_shortest_adequate_class():
+    est = DifficultyEstimator(StubFeaturizer())
+    t, y, k = _data()
+    est.fit(t, y, k, k=3)
+    # '!' count = needed class index: correct iff class >= needed
+    cbc = {c: [int(j >= tx.count("!")) for tx in t] for j, c in enumerate(["L0", "L1", "L2", "L3"])}
+    est.fit_length_probs(t, cbc, tol=0.10)
+    assert est.predict("solve").length_class == "L0"
+    assert est.predict("solve !!!").length_class in ("L2", "L3")

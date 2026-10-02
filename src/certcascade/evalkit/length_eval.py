@@ -108,11 +108,11 @@ def format_length_report(r: LengthReport, eps: float) -> str:
     save_l3 = 1 - r.tokens_n4 / r.tokens_l3 if r.tokens_l3 else 0.0
     save_def = 1 - r.tokens_n4 / r.tokens_default if r.tokens_default else 0.0
     lines = [
-        f"N4 on 'validation' (n={r.n}; routed executor; delivered class = shift(L̂, offset))",
+        f"N4 on 'validation' (n={r.n}; routed executor; delivered class = shift(predicted, offset))",
         "| Policy | mean output tokens | accuracy |",
         "|---|---|---|",
         f"| always L3 (detailed) | {r.tokens_l3:.1f} | {r.acc_l3:.1%} |",
-        f"| default prompt (no length class) | {r.tokens_default:.1f} | — |",
+        f"| default prompt (no length class) | {r.tokens_default:.1f} | n/a |",
         f"| N4 certified length | {r.tokens_n4:.1f} | {r.acc_n4:.1%} |",
         "",
         f"Output tokens saved: {save_l3:.0%} vs always-L3, {save_def:.0%} vs default prompt. "

@@ -61,7 +61,9 @@ def fit_length_policy(rt: Runtime, est: DifficultyEstimator, policy: CalibratedP
     tr = [(x, n) for x, n in tr if n]
     if len(tr) < 50:
         return "no length labels: length policy not fitted (heuristic classes)"
-    est.fit_length([x.item.question for x, _ in tr], [n for _, n in tr])
+    rows = [lm[x.item.id][strongest] for x, _ in tr]
+    est.fit_length_probs([x.item.question for x, _ in tr],
+                         {c: [r[c][0] for r in rows] for c in CLASSES})
     preds = est.predict_many([x.item.question for x in cal])
     pts: list[LengthPoint] = []
     for x, p in zip(cal, preds, strict=True):

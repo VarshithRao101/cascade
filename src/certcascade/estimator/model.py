@@ -61,7 +61,9 @@ class DifficultyEstimator:
         self.k: int = 3
         self.version = "untrained"
         self.resid_scale = 1.0
-        self.length_clf = None  # N4: predicts the needed length class (P3)
+        self.length_clf = None  # N4 (legacy): direct needed-class classifier
+        self.length_probs: dict | None = None  # N4: P(correct | x, class) per class (P3)
+        self.length_tol = 0.03
 
     # ------------------------------------------------------------------ fit
     def fit(self, texts: list[str], targets: list[int], tasks: list[str], k: int) -> TrainReport:
@@ -99,6 +101,38 @@ class DifficultyEstimator:
         self.version = self.version + "+len"
         return {c: needed.count(c) for c in sorted(set(needed))}
 
+    def fit_length_probs(self, texts: list[str], correct_by_class: dict[str, list[int]],
+                         tol: float = 0.03) -> dict[str, float]:
+        """Per-class correctness models. Predicted class = the shortest class whose predicted
+        P(correct) is within `tol` of L3's. Averaging over many items removes the luck of
+        single draws that biases a 'shortest class that happened to be right' target."""
+        from sklearn.linear_model import LogisticRegression
+
+        x = self.featurizer.transform(texts)
+        self.length_probs = {}
+        rates = {}
+        for c, ys in correct_by_class.items():
+            rates[c] = sum(ys) / len(ys)
+            self.length_probs[c] = (LogisticRegression(max_iter=2000).fit(x, ys)
+                                    if 0 < sum(ys) < len(ys) else float(rates[c]))
+        self.length_tol = tol
+        self.version = self.version + "+lenp"
+        return rates
+
+    def _length_from_probs(self, x) -> list[str]:
+        assert self.length_probs is not None
+        classes = sorted(self.length_probs)
+        probs = {}
+        for c in classes:
+            m = self.length_probs[c]
+            probs[c] = (m.predict_proba(x)[:, 1] if hasattr(m, "predict_proba")
+                        else np.full(len(x), m))
+        out = []
+        for i in range(len(x)):
+            top = probs[classes[-1]][i]
+            out.append(next(c for c in classes if probs[c][i] >= top - self.length_tol))
+        return out
+
     # -------------------------------------------------------------- predict
     def predict_many(self, texts: list[str]) -> list[Estimate]:
         x = self.featurizer.transform(texts)
@@ -107,8 +141,12 @@ class DifficultyEstimator:
         scale = 10.0 / self.k
         tasks = (self.task_clf.predict(x) if self.task_clf is not None
                  else [self.task_types[0] if self.task_types else "other"] * len(texts))
-        lengths = (list(self.length_clf.predict(x)) if self.length_clf is not None
-                   else [None] * len(texts))
+        if self.length_probs is not None:
+            lengths = self._length_from_probs(x)
+        elif self.length_clf is not None:
+            lengths = list(self.length_clf.predict(x))
+        else:
+            lengths = [None] * len(texts)
         out = []
         for text, m, s, task, lc in zip(texts, mean, spread, tasks, lengths, strict=True):
             task = str(task)
@@ -132,7 +170,8 @@ class DifficultyEstimator:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         joblib.dump({"regs": self.regs, "task_clf": self.task_clf, "task_types": self.task_types,
                      "k": self.k, "version": self.version, "resid_scale": self.resid_scale,
-                     "length_clf": self.length_clf,
+                     "length_clf": self.length_clf, "length_probs": self.length_probs,
+                     "length_tol": self.length_tol,
                      "embed_model": EMBED_MODEL}, path)
 
     @classmethod
@@ -142,4 +181,6 @@ class DifficultyEstimator:
         est.regs, est.task_clf, est.task_types = d["regs"], d["task_clf"], d["task_types"]
         est.k, est.version, est.resid_scale = d["k"], d["version"], d["resid_scale"]
         est.length_clf = d.get("length_clf")
+        est.length_probs = d.get("length_probs")
+        est.length_tol = d.get("length_tol", 0.03)
         return est
