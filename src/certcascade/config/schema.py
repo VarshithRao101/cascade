@@ -131,6 +131,8 @@ class PolicyConfig(_Strict):
     # N2 (P5): session-level certificate. Handoff drift after a switch must come from a
     # measured switch matrix; None = unknown, so N2 is not calibrated (per-turn routing).
     session_delta: float = Field(0.10, gt=0.0, lt=1.0)
+    # Break-even (P5): $ value of one second of added latency (0 = latency is free).
+    latency_value_per_s: float = Field(0.0, ge=0.0)
     session_drift_down: float | None = Field(None, ge=0.0, le=1.0)
     session_drift_up: float | None = Field(None, ge=0.0, le=1.0)
     session_drift_source: str = "unset"  # "switch-matrix <date>" or "SYNTHETIC"

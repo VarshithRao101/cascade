@@ -130,6 +130,16 @@ def run_calibration(rt: Runtime, epsilon: float | None = None, delta: float | No
     sp = fit_session_policy(cfg, policy, rt.pipeline.flags, tr_pts, cal_pts,
                             history_tokens(train + cal), executors, eps)
     policy.meta["session"] = sp.to_meta() if sp else None
+    # Break-even gates (P5): S3a regression on train, S3b path-cost stats on calibration.
+    from certcascade.calibration.n1 import family_of
+    from certcascade.evalkit.n2_eval import task_policies
+    from certcascade.router.breakeven import fit_breakeven
+
+    texts = {x.item.id: x.item.question for x in train + cal}
+    overhead = cfg.prices.cpu_per_second * 0.02 + cfg.policy.latency_value_per_s * 0.02
+    policy.meta["breakeven"] = fit_breakeven(
+        tr_pts, cal_pts, texts, task_policies(policy, tr_pts + cal_pts),
+        family_of(policy.meta["families"]), overhead).to_meta()
     est.save(art / "estimator.joblib")
     policy.save(art / "policy.json")
     fps = {eid: ex.fingerprint() for eid, ex in rt.pipeline.executors.items()}

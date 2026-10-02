@@ -36,6 +36,7 @@ from certcascade.ledger.ledger import Ledger
 from certcascade.pipeline.execution import execute_with_guard
 from certcascade.pipeline.trace import TraceCollector
 from certcascade.prefilter.rules import PrefilterResult, prefilter
+from certcascade.router.breakeven import BreakEven
 from certcascade.router.session import (
     SessionParams,
     SessionState,
@@ -110,14 +111,31 @@ class Pipeline:
         tr.event(q, "stage.end", "S1", result=pf.action, rule=pf.rule, flags=pf.flags)
         if pf.action == "answer":
             return self._rules_answer(rid, req, profile, pf, rows, t0)
-        tr.event(q, "stage.skip", "S3a", reason="break-even gate (P5)")
-
         setup = profile.setup
         d = self._d_components() if setup == "D" else None
         if setup == "D" and d is None:
             tr.event(q, "error", "S2", reason="no calibrated policy; run 'cascade calibrate'. "
                                               "Falling back to strong-only (setup A).")
             setup = "A"
+        a_reason = "setup A: strong-only"
+        be = (BreakEven.from_meta(d[1].meta.get("breakeven"))
+              if setup == "D" and self.flags.on("be.enabled") else None)
+        if be is not None and pf.action == "pass":
+            # S3a: cheap-feature break-even BEFORE the estimator (can save its cost too).
+            s3a = time.perf_counter()
+            bypass, sav = be.s3a_bypass(req.last_user_text)
+            rows.append(self._row(rid, req, "S3a", "breakeven", "router",
+                                  latency_ms=(time.perf_counter() - s3a) * 1000,
+                                  extra={"predicted_savings": sav, "bypass": bypass}))
+            tr.event(q, "stage.end", "S3a", bypass=bypass, predicted_savings=sav,
+                     overhead=be.s3a_overhead_usd)
+            if bypass:
+                setup = "A"
+                a_reason = (f"S3a bypass: predicted savings {sav:.2e} <= overhead "
+                            f"{be.s3a_overhead_usd:.2e} -> strongest")
+        else:
+            tr.event(q, "stage.skip", "S3a",
+                     reason="break-even off" if be is None else f"prefilter {pf.rule}")
 
         if setup == "D":
             est_model, policy = d
@@ -131,7 +149,6 @@ class Pipeline:
             tr.event(q, "estimate", "S2", score=round(est.score, 3),
                      u=round(est.uncertainty, 3), task=task_type, L=est.length_class,
                      severity=est.severity, version=est.estimator_version, ms=round(est_ms, 1))
-            tr.event(q, "stage.skip", "S3b", reason="post-estimator break-even (P5)")
             # S5 route + cell lookup + fail-safe (N5 groundwork).
             tp = policy.for_task(task_type)
             entry_idx = None
@@ -170,6 +187,19 @@ class Pipeline:
                 last = len(tp.executors) - 1
                 ex_id, band, entry_idx, bumped = tp.executors[last], tp.band(last), None, False
                 why = f"prefilter {pf.rule}: strongest executor (severity floor / OOD)"
+            # S3b: if the expected verify/escalate path costs more than the strongest
+            # executor, go straight there (pointwise dominance: never raises G-rel risk).
+            if be is not None and tp is not None and entry_idx is not None and tp.verify:
+                go, e_path, e_strong = be.s3b_strongest(tp, tp.task_type, entry_idx)
+                tr.event(q, "stage.end", "S3b", strongest=go, expected_path_cost=e_path,
+                         strongest_cost=e_strong)
+                if go:
+                    last = len(tp.executors) - 1
+                    ex_id, band, entry_idx = tp.executors[last], tp.band(last), None
+                    why = (f"S3b: expected path cost {e_path:.2e} > strongest "
+                           f"{e_strong:.2e} -> strongest")
+            else:
+                tr.event(q, "stage.skip", "S3b", reason="no verify path to price")
             vid0 = tp.verifier_for(entry_idx) if tp is not None and entry_idx is not None \
                 else None
             key = CellKey(task_type=task_type, executor_id=ex_id, verifier_id=vid0 or "none",
@@ -210,7 +240,7 @@ class Pipeline:
                           band="all")
             cell = self.registry.lookup(key)
             decision = RouteDecision(cell=key, cell_state=cell.state, tier=tier,
-                                     reason="setup A: strong-only")
+                                     reason=a_reason)
             length_class = "L3" if req.overrides.detailed else None
             length_why = "setup A: default prompt"
         tr.event(q, "route.decision", "S5", **decision.model_dump(mode="json"))
