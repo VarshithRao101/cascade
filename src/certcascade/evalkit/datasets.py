@@ -80,8 +80,11 @@ def _mmlu_pro(rows) -> list[Item]:
         pick = sorted(rng.sample(by_cat[cat], min(per_cat, len(by_cat[cat]))),
                       key=lambda r: int(r["question_id"]))
         for r in pick:
-            opts = r["options"] if isinstance(r["options"], list) else ast.literal_eval(r["options"])
-            body = r["question"] + "\n" + "\n".join(f"{LETTERS[j]}. {o}" for j, o in enumerate(opts))
+            opts = r["options"]
+            if not isinstance(opts, list):
+                opts = ast.literal_eval(opts)
+            lines = [f"{LETTERS[j]}. {o}" for j, o in enumerate(opts)]
+            body = r["question"] + "\n" + "\n".join(lines)
             out.append(Item(id=f"mmlupro-{int(r['question_id']):05d}", dataset="mmlu_pro",
                             task_type="factual", grading="mc", question=body, answer=r["answer"],
                             choices=list(LETTERS[: len(opts)]),
