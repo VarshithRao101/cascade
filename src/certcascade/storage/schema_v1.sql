@@ -79,3 +79,11 @@ CREATE TABLE IF NOT EXISTS length_labels (
   item_id TEXT, dataset TEXT, split TEXT, executor_id TEXT, length_class TEXT,
   prompt_hash TEXT, correct INT, tokens_out INT, cost_usd REAL, run_id TEXT, ts TEXT,
   PRIMARY KEY (item_id, executor_id, length_class, prompt_hash));
+
+-- Verifier labels (P4, N1): each verifier's verdict on each executor's labeled answer.
+-- applicable=0 means the check had nothing to test (gated as a fail). Costs are what the
+-- check would cost in the pipeline (agreement = the partner's generation).
+CREATE TABLE IF NOT EXISTS verifier_labels (
+  item_id TEXT, executor_id TEXT, verifier_id TEXT, prompt_hash TEXT, applicable INT,
+  passed INT, cost_usd REAL, tokens_in INT, tokens_out INT, latency_ms REAL, run_id TEXT,
+  ts TEXT, PRIMARY KEY (item_id, executor_id, verifier_id, prompt_hash));

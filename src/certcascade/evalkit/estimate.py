@@ -19,7 +19,7 @@ from certcascade.ledger.costs import Pricer
 
 # ASSUMPTION: expected output tokens per task type (concise pre-prompt in force).
 OUT_TOKENS_ASSUMED = {"math": 350, "mc": 60, "code": 400, "factual": 60, "chat": 150,
-                      "reasoning": 300, "other": 200}
+                      "reasoning": 300, "other": 200, "judge": 20}
 CONTINUATION_MARGIN = 1.10  # ASSUMPTION: +10% for truncation continuations and retries
 
 
@@ -57,13 +57,22 @@ class Estimate:
         return "\n".join(lines)
 
 
+def _provider_kind(cfg: CascadeConfig, model_id: str) -> str:
+    """Provider kind of a submodel, or of a judge verifier's model (priced under its id)."""
+    try:
+        _, sm = cfg.models.submodel(model_id)
+        return cfg.models.providers[sm.provider].kind
+    except KeyError:
+        v = next(v for v in cfg.verifiers.verifiers if v.id == model_id)
+        return cfg.models.providers[v.provider].kind
+
+
 def estimate(cfg: CascadeConfig, plan: list[PlanItem]) -> Estimate:
     pricer = Pricer(cfg.prices)
     sys_tokens = len(SHARED_PREPROMPT) // 4
     est = Estimate(price_version=pricer.version)
     for p in plan:
-        _, sm = cfg.models.submodel(p.submodel_id)
-        kind = cfg.models.providers[sm.provider].kind
+        kind = _provider_kind(cfg, p.submodel_id)
         tin = int((p.avg_input_chars / 4 + sys_tokens) * p.n_queries * CONTINUATION_MARGIN)
         tout = int(OUT_TOKENS_ASSUMED.get(p.task_type, 200) * p.n_queries * CONTINUATION_MARGIN)
         usd = pricer.cost(p.submodel_id, tin, tout)
