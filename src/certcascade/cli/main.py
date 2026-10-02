@@ -16,6 +16,11 @@ from certcascade.core.types import Message, TaskRequest
 
 app = typer.Typer(add_completion=False, help="CASCADE: self-healing, risk-certified LLM routing")
 
+# Windows consoles default to cp1252; never crash on a non-ASCII character in output.
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(errors="replace")
+
 
 @app.command()
 def init(config_dir: str = "config", overwrite: bool = False) -> None:

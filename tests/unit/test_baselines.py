@@ -35,3 +35,12 @@ def test_bootstrap_ci_contains_mean_and_is_deterministic():
     v = [1] * 70 + [0] * 30
     lo, hi = _ci(v)
     assert lo < 0.7 < hi and (lo, hi) == _ci(v)
+
+
+def test_table_is_windows_console_safe():
+    """Regression: the baselines table must encode in cp1252 (Windows console)."""
+    from certcascade.evalkit.baselines import format_table
+
+    rows = _rows()
+    r = evaluate(rows, {x.item_id: "S" for x in rows}, "A", strong="S", note="tau=0.5")
+    format_table([r], "validation").encode("cp1252")

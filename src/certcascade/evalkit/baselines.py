@@ -165,5 +165,5 @@ def format_table(results: list[SetupResult], split: str) -> str:
             f"{r.usd_per_1k:.4f} | {r.tokens_in_per_q:.0f} | {r.tokens_out_per_q:.0f} | "
             f"{r.p50_ms:.0f} | {r.p95_ms:.0f} | {r.strong_share:.0%} | {ds} |")
         if r.note:
-            lines.append(f"|  ↳ {r.note} |||||||||||")
+            lines.append(f"|  -> {r.note} |||||||||||")
     return "\n".join(lines)
