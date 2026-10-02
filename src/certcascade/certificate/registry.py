@@ -1,8 +1,8 @@
-"""Cell certificate registry (skeleton). Lifecycle logic (fingerprint probes, fail-safe,
-replay, carry-over, audits, e-process) arrives in P6; see docs/03 N5 and docs/08 §7.
+"""Cell certificate registry (N5; docs/03 N5, docs/08 §7).
 
-What exists now: persistence of cell states, lookup with an UNCERTIFIED default,
-dependency-based revocation with history and change-event records.
+Persistence of cell states, lookup with an UNCERTIFIED default, dependency-based revocation
+(localized, like-with-like fingerprints) with history and change-event records, the dynamic
+fail-safe map F(c), and reissue after recertification (new epoch).
 """
 
 from __future__ import annotations
@@ -58,15 +58,20 @@ class SqliteCellRegistry:
         if old_state != s.state:
             self._history(k.cell_id, s.epoch, old_state, s.state, s.revoke_reason or "upsert")
 
-    def revoke(self, component: str, new_fingerprint: str, reason: str) -> list[str]:
+    def revoke(self, component: str, new_fingerprint: str, reason: str,
+               kind: str = "model") -> list[str]:
         """Revoke every non-revoked cell whose deps include `component` with a different
-        fingerprint. Records one change event. Returns the revoked cell ids."""
+        fingerprint of the same method ("meta:" vs "probe:"). Records one change event.
+        Returns the revoked cell ids."""
         revoked: list[str] = []
         old_fp = None
+        new_method = new_fingerprint.split(":")[0] if ":" in new_fingerprint else None
         for s in self.list_cells():
             fp = s.deps.get(component)
             if fp is None or fp == new_fingerprint or s.state == "REVOKED":
                 continue
+            if new_method and ":" in fp and fp.split(":")[0] != new_method:
+                continue  # different fingerprint method: not comparable
             old_fp = fp
             self.db.execute(
                 "UPDATE cert_cells SET state='REVOKED', revoked_at=?, revoke_reason=? "
@@ -76,9 +81,44 @@ class SqliteCellRegistry:
         self.db.execute(
             "INSERT INTO change_events (ts, kind, component, old_fp, new_fp, detail, "
             "cells_revoked) VALUES (?,?,?,?,?,?,?)",
-            (now_iso(), "model", component, old_fp, new_fingerprint,
+            (now_iso(), kind, component, old_fp, new_fingerprint,
              json.dumps({"reason": reason}), len(revoked)))
         return revoked
+
+    def revoke_cell(self, cell_id: str, reason: str, kind: str = "eprocess") -> bool:
+        """Revoke one cell (e.g. an e-process alarm on its audited error)."""
+        rows = self.db.query("SELECT * FROM cert_cells WHERE cell_id=?", (cell_id,))
+        if not rows or rows[0]["state"] == "REVOKED":
+            return False
+        s = self._from_row(rows[0])
+        self.db.execute("UPDATE cert_cells SET state='REVOKED', revoked_at=?, revoke_reason=? "
+                        "WHERE cell_id=?", (now_iso(), reason, cell_id))
+        self._history(cell_id, s.epoch, s.state, "REVOKED", reason)
+        self.db.execute(
+            "INSERT INTO change_events (ts, kind, component, old_fp, new_fp, detail, "
+            "cells_revoked) VALUES (?,?,?,?,?,?,?)",
+            (now_iso(), kind, cell_id, None, None, json.dumps({"reason": reason}), 1))
+        return True
+
+    def failsafe_for(self, key: CellKey, order: list[str]) -> CellState | None:
+        """F(c): the cheapest CERTIFIED cell of the same task whose executor is stronger
+        (later in `order`). None if no such cell exists (deliver low assurance)."""
+        if key.executor_id not in order:
+            return None
+        rank = order.index(key.executor_id)
+        best: CellState | None = None
+        for s in self.list_cells("CERTIFIED"):
+            if s.key.task_type != key.task_type or s.key.executor_id not in order:
+                continue
+            r = order.index(s.key.executor_id)
+            if r > rank and (best is None or r < order.index(best.key.executor_id)):
+                best = s
+        return best
+
+    def reissue(self, s: CellState, reason: str) -> None:
+        """Store a recertified cell (new epoch, new deps) as CERTIFIED or keep it revoked."""
+        self.upsert(s)
+        self._history(s.key.cell_id, s.epoch, "REVOKED", s.state, reason)
 
     # ----- helpers -----
     def _history(self, cell_id: str, epoch: int, old: str | None, new: str, reason: str) -> None:

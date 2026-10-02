@@ -17,9 +17,19 @@ from collections.abc import Sequence
 
 from certcascade.calibration.fit import CalPoint, simulate
 from certcascade.core.types import CellKey, CellState
-from certcascade.router.policy import CalibratedPolicy
+from certcascade.router.policy import CalibratedPolicy, TaskPolicy
 
 NO_VERIFIER = "none"
+
+
+def _path(tp: TaskPolicy, entry: int) -> list[int]:
+    """Executor indices an item entering at `entry` can be answered by."""
+    out, i, esc = [entry], entry, 0
+    while tp.verifier_for(i) is not None:
+        i = tp.next_on_fail(i, esc)
+        esc += 1
+        out.append(i)
+    return out
 
 
 def build_cells(policy: CalibratedPolicy, cal: Sequence[CalPoint],
@@ -40,10 +50,16 @@ def build_cells(policy: CalibratedPolicy, cal: Sequence[CalPoint],
             inside = [(p, o) for p, o in outcomes if o.entry == i]
             k = sum(1 for p, o in inside
                     if not p.correct[o.executor] and p.correct[tp.executors[-1]])
-            deps = {ex: fingerprints.get(ex, "?"), "estimator": policy.estimator_version,
-                    "policy": policy.version}
-            if vid != NO_VERIFIER:
-                deps[f"verifier:{vid}"] = fingerprints.get(f"verifier:{vid}", vid)
+            deps = {"estimator": policy.estimator_version, "policy": policy.version}
+            if "template" in fingerprints:
+                deps["template"] = fingerprints["template"]
+            # Every executor and verifier the answer can come from (N1 escalation path).
+            for j in _path(fam, i):
+                e = tp.executors[j]
+                deps[e] = fingerprints.get(e, "?")
+                v = fam.verifier_for(j)
+                if v:
+                    deps[f"verifier:{v}"] = fingerprints.get(f"verifier:{v}", v)
             cells.append(CellState(
                 key=key, state="CERTIFIED" if tp.certified else "UNCERTIFIED",
                 epsilon=tp.epsilon, delta=tp.delta, n=len(inside), k=k, p_value=tp.p_value,
