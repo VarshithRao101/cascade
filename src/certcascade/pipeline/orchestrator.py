@@ -35,6 +35,7 @@ from certcascade.ledger.costs import Pricer
 from certcascade.ledger.ledger import Ledger
 from certcascade.pipeline.execution import execute_with_guard
 from certcascade.pipeline.trace import TraceCollector
+from certcascade.prefilter.rules import PrefilterResult, prefilter
 from certcascade.storage.db import Database
 
 
@@ -92,11 +93,17 @@ class Pipeline:
         tr.event(q, "stage.start", "S0", source=req.source, profile=req.profile,
                  setup=profile.setup)
 
-        # S1 pre-filter (stub until P5): measured, zero-cost router row.
+        # S1 pre-filter (P5): exact arithmetic / greetings answered by the T0 rules executor;
+        # severity-floor categories and out-of-distribution language go to the strongest.
         s1 = time.perf_counter()
-        tr.event(q, "stage.end", "S1", result="pass", note="prefilter stub (P5)")
+        pf = (prefilter(req.last_user_text) if self.flags.on("prefilter.enabled")
+              else PrefilterResult())
         rows.append(self._row(rid, req, "S1", "prefilter", "router",
-                              latency_ms=(time.perf_counter() - s1) * 1000))
+                              latency_ms=(time.perf_counter() - s1) * 1000,
+                              extra={"rule": pf.rule, "action": pf.action}))
+        tr.event(q, "stage.end", "S1", result=pf.action, rule=pf.rule, flags=pf.flags)
+        if pf.action == "answer":
+            return self._rules_answer(rid, req, profile, pf, rows, t0)
         tr.event(q, "stage.skip", "S3a", reason="break-even gate (P5)")
 
         setup = profile.setup
@@ -133,6 +140,10 @@ class Pipeline:
                 entry_idx = idx
                 ex_id, band = tp.executors[idx], tp.band(idx)
                 why = f"policy {policy.version} cuts={tp.cuts}" + (" +margin" if bumped else "")
+            if pf.action == "strongest" and tp is not None:
+                last = len(tp.executors) - 1
+                ex_id, band, entry_idx, bumped = tp.executors[last], tp.band(last), None, False
+                why = f"prefilter {pf.rule}: strongest executor (severity floor / OOD)"
             vid0 = tp.verifier_for(entry_idx) if tp is not None and entry_idx is not None \
                 else None
             key = CellKey(task_type=task_type, executor_id=ex_id, verifier_id=vid0 or "none",
@@ -266,6 +277,35 @@ class Pipeline:
         )
         tr.event(q, "done", "S11", assurance=assurance, latency_ms=latency)
         return resp
+
+    def _rules_answer(self, rid, req, profile, pf, rows, t0) -> CascadeResponse:
+        """T0 rules executor: no model call. Not statistically certified (no calibration
+        cell), so the assurance is 'low' (D-046)."""
+        q = req.query_id
+        task_type = req.overrides.task_hint or ("math" if pf.rule == "arithmetic" else "chat")
+        cell_id = f"{task_type}|rules|none|all"
+        self.trace.event(q, "route.decision", "S5", tier="T0", reason=f"prefilter {pf.rule}",
+                         cell={"task_type": task_type, "executor_id": "rules",
+                               "verifier_id": "none", "band": "all"})
+        for st in ("S2", "S3b", "S4", "S6", "S7", "S8"):
+            self.trace.event(q, "stage.skip", st, reason=f"answered by rule '{pf.rule}'")
+        self.trace.event(q, "stage.end", "S9", accepted=True, reason=f"rule {pf.rule}")
+        self.trace.event(q, "concise.final", "S10", length_class="L0", reason="rule answer",
+                         tokens_out=0, truncated=False)
+        self.ledger.write(rows)
+        terms: dict[str, float] = {}
+        for r in rows:
+            terms[r.cost_term] = terms.get(r.cost_term, 0.0) + r.cost_usd
+        latency = (time.perf_counter() - t0) * 1000
+        self.trace.event(q, "ledger.delta", "S11", cost_usd=sum(terms.values()), terms=terms)
+        self.trace.event(q, "done", "S11", assurance="low", latency_ms=latency)
+        return CascadeResponse(
+            query_id=q, text=pf.answer or "", assurance="low",
+            certificate=CertificateSummary(cell_id=cell_id, state="UNCERTIFIED",
+                                           epsilon=profile.epsilon, delta=profile.delta,
+                                           epoch=0),
+            tier="T0", executor_id="rules", escalations=0, cost_usd=sum(terms.values()),
+            cost_terms=terms, tokens_in=0, tokens_out=0, latency_ms=latency, trace_id=q)
 
     def warmup(self) -> bool:
         """Load Setup D components and run one prediction so the first user request is fast.

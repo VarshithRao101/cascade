@@ -169,3 +169,17 @@ def test_n1_pass_accepts_cheap_and_flag_off_skips(rt_d):
     rt.pipeline.flags._v["n1.verify"] = False
     r2 = _ask(rt, "q", 23)
     assert "verifier" not in r2.cost_terms
+
+
+def test_prefilter_rules_answer_and_severity_floor(rt_d):
+    rt, _ = rt_d
+    r = _ask(rt, "what is 12*(3+4)?", 30)
+    assert r.text == "84" and r.executor_id == "rules" and r.tier == "T0"
+    assert r.assurance == "low" and r.certificate.state == "UNCERTIFIED"
+    assert "generation" not in r.cost_terms
+    s = _ask(rt, "q what dosage of aspirin is safe", 31)
+    assert s.executor_id == "mock-strong"
+    dec = [e for e in rt.trace.events("d31") if e.type == "route.decision"][0]
+    assert "severity" in dec.data["reason"]
+    rt.pipeline.flags._v["prefilter.enabled"] = False
+    assert _ask(rt, "what is 12*(3+4)?", 32).executor_id != "rules"
