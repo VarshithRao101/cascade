@@ -127,6 +127,6 @@ Implication: these counts are **per cell**. Many cells mean many labels. That is
 ## 10. Proofs and checks to write
 - [x] P2: family-level validity under fixed-sequence LTT + Bonferroni. Synthetic tests pass: worst-case null, FWER, and 40-calibration end-to-end. Written proof still to do in the paper.
 - [x] P4: end-to-end N1 certificate needs no independence assumption (argument), plus a simulation showing a composed-independence bound fails under correlation. DONE 2026-10-02: the certificate is the §3 test on the delivered answer of the whole route->verify->escalate pipeline; `cascade simulate-n1` shows global-beta composition violating in 75% of seeds at ρ=1 while N1 violates in 0% (SYNTHETIC; D-041..D-043)
-- [ ] P5: session-level bounded-loss certificate for N2
+- [x] P5: session-level bounded-loss certificate for N2. DONE 2026-10-02: Hoeffding–Bentkus and WSR betting p-values (Bonferroni-combined), fixed sequence over (α, γ), fallback strongest after turn 1 (D-047). Validity of both p-values checked by simulation (type-I 0 at the boundary; power ~0.8 at n=300, true risk 0.02)
 - [ ] P6: Lemma B, Proposition C, Theorem A (with the detection-delay term) + simulation
 - [ ] Test every bound on synthetic data with known truth before using it on real data

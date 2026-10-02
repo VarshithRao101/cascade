@@ -1,6 +1,6 @@
 # 13 — Roadmap
 
-**Current position: P4 COMPLETE on mock labels + controlled simulation (2026-10-02). The motapis provider is connected; real label collection waits for the owner's approval code (pilot `9887b389`, full `5313727b`). P5 waits for "next".**
+**Current position: P5 COMPLETE on mock labels + synthetic sessions (2026-10-02). The motapis provider is connected; real label collection waits for the owner's approval code (pilot `9887b389`, full `5313727b`). P6 (N5, lead novelty) waits for "next".**
 
 Workflow (D-022): parts → test each part → end-of-phase check → wait for "next".
 
@@ -164,3 +164,25 @@ End-of-phase check (MEASURED on MOCK labels and a SYNTHETIC simulation; statisti
 Carry forward:
 - Real verifier labels need real labels first (approval codes above). Judge labels are paid (dry run prints its own code).
 - Kill criterion (docs/03): decide on real data whether β varies by tier and whether global-beta matches N1.
+
+## P5 completion record (2026-10-02)
+| Part | Delivered | Tests |
+|---|---|---|
+| 5.1 | S1 pre-filter (D-046): exact arithmetic + greetings via the T0 rules executor; severity floor and non-Latin text -> strongest; trace + ledger row | 20 + 1 |
+| 5.2 | Sessions (N2 online): `session_step` (entry boundaries, smoothing α, hysteresis γ_up/γ_down, pinned, fallback), sessions/turns tables, extractive handoff summary sized to the smallest context window, `cache_loss` + `handoff` ledger rows, UI sends one session id per conversation | 4 + 2 |
+| 5.3 | N2 calibration (D-047/D-048): Hoeffding–Bentkus + WSR betting p-values for bounded losses, synthetic sessions with correlated difficulty, session replay with drift + cache pricing, fixed-sequence over the γ grid, `cascade evaluate-n2` | 5 |
+| 5.4 | Break-even gates (D-049): S3a ridge on cheap features, S3b expected path cost; only ever route to the strongest; `cascade evaluate-gates` | 2 + 1 |
+| 5.5 | S8 workspace (D-050): artifacts with trust + provenance, exact-request reuse invalidated by policy/fingerprint change, TTL, privacy switch | 2 |
+| 5.6 | End-of-phase fixes: replays and N4 use the delivered executor (D-051); switch costs follow the answering model online | — |
+
+End-of-phase check (MEASURED on MOCK labels and SYNTHETIC sessions/drift; not research results):
+- `pytest`: 209 passed. `ruff` clean. UI build clean. Live server: arithmetic -> rules (T0, router cost only); medical wording -> strongest; 3-turn session with S4 events, cache-loss + handoff rows on a switch; repeated request served from the workspace.
+- Current policy (N1 + N4) on mock validation: $1.02/1k vs strong-only $1.98 (**-49%**), accuracy 94.6% vs 92.2%, excess 2.1% (eps 5%); re-splits 0 significant violations. N4: -48% output tokens vs always-L3, excess omission 1.6%.
+- X-N2 (synthetic drift 0.10 down / 0.03 up, 75 validation sessions): threshold-only per-turn routing has mean session loss 6.5% and exceeds eps in **20/20** re-splits; pinned 2.6% (0/20, cost 0.65 of strong); N2 **not certified** with 196 calibration sessions (best candidate 3.9% loss, p = 0.37) -> fallback strongest after turn 1: 0.6% loss, cost 0.96.
+- **Negative (mock):** N2 shows no gain over pinned sessions here (the N2 kill criterion case); the session certificate is label-hungry (~2-3x more sessions needed). Needs real multi-turn data and a measured switch matrix.
+- Break-even gates: fired on 0% of mock validation queries (cheap paths are far below the strong price); neutral here, expected to matter with the paid judge verifier on real prices.
+- Pre-filter on the benchmarks: 25/3,761 items (0.7%) hit the severity floor; no false arithmetic/greeting triggers.
+
+Carry forward:
+- Real multi-turn data (CoQA, Multi-IF) + switch-matrix measurement for drift (Q22).
+- One shared artifacts dir (`runs/artifacts`) serves both the real and the mock config; give the mock world its own before real calibration (Q23).

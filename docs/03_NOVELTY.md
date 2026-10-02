@@ -126,6 +126,8 @@ Overall project novelty: **about 6.5–7/10**. That is publishable at a solid ve
 
 **Kill criterion:** If calibrated γ gives no gain over pinned sessions at equal risk, N2 becomes a measurement section, not a claim.
 
+**Status 2026-10-02 (P5, NOT research results):** implemented end to end. Mock world with SYNTHETIC drift: per-turn routing violates ε inside sessions in 20/20 re-splits (the problem N2 targets is real under drift), but N2 could not certify with 196 sessions and pinned sessions were as safe and cheaper, so the kill criterion currently applies on mocks. Decide on real multi-turn data with a measured switch matrix.
+
 ---
 
 ## N3 — Unified risk lattice across executors (SUPPORT)

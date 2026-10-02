@@ -135,3 +135,19 @@ P2 starts on "next".
 - Pitfalls: bash heredocs mangle `\n` inside Python string literals; write patch scripts with the Write tool. Running `python -` without stdin hangs the shell.
 
 **Next:** owner approval for real labels (Q19); P5 (session hysteresis N2, pre-filter, break-even) on "next".
+
+## Session 1 (continued) — 2026-10-02 — Phase P5
+
+**Owner:** "how many parts in total" (answered: 10 research phases P0-P9, 5 done; product steps U0-U3), then "5" (start P5).
+
+**Built:** P5 parts 5.1-5.6 (see the [13](13_ROADMAP.md) P5 record). 209 tests passing.
+
+**Decisions:** D-046 … D-051.
+
+**Key findings (mock + synthetic):**
+- Per-turn certified routing breaks inside sessions once handoff drift exists (20/20 re-splits above ε); this is the N2 problem statement, shown under an ASSUMED drift.
+- The session certificate needs far more calibration sessions than the mock splits provide; N2 fell back to the strongest after turn 1. Pinned sessions were as safe and cheaper: an honest negative for N2 on mocks.
+- The end-of-phase check caught a real reporting bug: replays ignored the N1 verify/escalate path (D-051).
+- Gates never fired on mocks; pre-filter severity floor hits 0.7% of benchmark items.
+
+**Next:** owner approval for real labels (Q19); P6 (N5 self-healing certificates, the lead novelty) on "next".

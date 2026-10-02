@@ -38,3 +38,10 @@ When answered, write the answer here with the date and add a decision in [15](15
 | Q19 | Approve real label collection on motapis? Pilot (`cascade labels --limit 20 --approve 9887b389`, 1,572 calls, ~$2.60 list) then full (`--approve 5313727b`, 12,020 calls, ~$16.52 list); the key appears to be free-group | Run pilot first, check accuracy and failure modes, then full | OPEN |
 | Q20 | Judge verifier labels (claude-sonnet-5-5) are extra paid calls (one per labeled answer); `cascade verify-labels --dry-run` prints the estimate and code after real labels exist | Run after the full label matrix | OPEN |
 | Q21 | Retrieval verifier for factual items needs a corpus (e.g. Wikipedia dump) | Defer to P5+; factual items use agreement/judge | OPEN |
+
+## Added in P5 (2026-10-02)
+| # | Question | Proposal | Status |
+|---|---|---|---|
+| Q22 | Multi-turn data for N2: pull CoQA + Multi-IF and measure the switch matrix (drift per executor pair) on real models (paid; needs its own dry run) | After the single-turn label matrix | OPEN |
+| Q23 | Separate `artifacts_dir` for the mock world (`runs/mockcheck/artifacts`) so real calibration never mixes with mock artifacts | Yes, before the first real `cascade calibrate` | OPEN |
+| Q24 | Value of latency for the break-even gate (`policy.latency_value_per_s`, $ per second of delay) | 0 until the owner sets it | OPEN |
