@@ -53,7 +53,10 @@ export default function App() {
     health().then(setSrv).catch((e) => setSrvErr(String(e)))
     models().then(setProfiles).catch(() => undefined)
   }, [])
-  useEffect(() => endRef.current?.scrollIntoView({ behavior: 'smooth' }), [turns])
+  useEffect(() => {
+    // Braces matter: scrollIntoView may return a Promise, and an effect must not return one.
+    endRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [turns])
 
   const current = turns.find((t) => t.id === selected) ?? turns[turns.length - 1]
   const mockMode = srv?.executor_kinds && Object.values(srv.executor_kinds).every((k) => k === 'mock')
