@@ -27,6 +27,7 @@ class SettingsConfig(_Strict):
     mcp_enabled: bool = False
     log_content: bool = True  # store prompts/answers locally (docs/22 §4)
     artifacts_dir: str = "runs/artifacts"  # estimator.joblib, policy.json (P2)
+    workspace_ttl_s: int = Field(86400, ge=0)  # S8 answer reuse window (P5)
 
 
 # ---------- models.yaml ----------

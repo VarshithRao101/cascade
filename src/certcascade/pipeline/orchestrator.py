@@ -35,6 +35,7 @@ from certcascade.ledger.costs import Pricer
 from certcascade.ledger.ledger import Ledger
 from certcascade.pipeline.execution import execute_with_guard
 from certcascade.pipeline.trace import TraceCollector
+from certcascade.pipeline.workspace import Workspace, request_hash
 from certcascade.prefilter.rules import PrefilterResult, prefilter
 from certcascade.router.breakeven import BreakEven
 from certcascade.router.session import (
@@ -69,6 +70,8 @@ class Pipeline:
         self.flags = Flags(cfg.policy.flags)
         self.run_id: str | None = None
         self._d_cache = None
+        self.workspace = Workspace(db, cfg.settings.workspace_ttl_s,
+                                   enabled=cfg.settings.log_content)
 
     # ------------------------------------------------------------------ runs
     def start_run(
@@ -118,6 +121,14 @@ class Pipeline:
                                               "Falling back to strong-only (setup A).")
             setup = "A"
         a_reason = "setup A: strong-only"
+        # S8 reuse (ws.reuse): identical request, same policy + executor fingerprints.
+        in_hash = request_hash(req.profile, req.messages, req.overrides.detailed)
+        policy_version = d[1].version if setup == "D" else f"setup-{setup}"
+        if self.flags.on("ws.reuse") and pf.action == "pass":
+            fps = {eid: ex.fingerprint() for eid, ex in self.executors.items()}
+            hit = self.workspace.lookup(in_hash, policy_version, fps)
+            if hit is not None:
+                return self._reuse_answer(rid, req, profile, hit, rows, t0)
         be = (BreakEven.from_meta(d[1].meta.get("breakeven"))
               if setup == "D" and self.flags.on("be.enabled") else None)
         if be is not None and pf.action == "pass":
@@ -279,6 +290,7 @@ class Pipeline:
                         max_tokens=MAX_TOKENS[length_class] if length_class else 1024)
         result, gen_rows = self._execute_with_guard(rid, req, sm.id, sm.model, task, key)
         rows += gen_rows
+        attempts = [[sm.id, result.text, "delivered", None]]  # executor, text, trust, verifier
 
         # S7 verify-and-escalate (N1). The certificate covers this whole loop end to end:
         # pass -> accept; fail -> escalate (TaskPolicy.next_on_fail; the last allowed
@@ -309,6 +321,7 @@ class Pipeline:
                                          "escalation": escalations}))
             tr.event(q, "verify.result", "S7", verifier=vid, executor=sm.id, passed=vr.passed,
                      applicable=vr.applicable, cost_usd=vr.cost_usd)
+            attempts[-1][2:] = ["verified" if vr.passed else "rejected", vid]
             if vr.passed:
                 accept_reason = f"{vid} passed the answer from {sm.id}"
                 break
@@ -322,9 +335,9 @@ class Pipeline:
             result, gen_rows = self._execute_with_guard(rid, req, sm.id, sm.model, task, key,
                                                         term="escalation")
             rows += gen_rows
+            attempts.append([sm.id, result.text, "delivered", None])
         if setup == "D" and sess is not None:
             self._save_session(sess, req, sm.id, handoff_removed)
-        tr.event(q, "stage.skip", "S8", reason="workspace (P5)")
         tr.event(q, "stage.end", "S9", accepted=True, reason=accept_reason,
                  escalations=escalations)
         tr.event(q, "concise.final", "S10", length_class=length_class, reason=length_why,
@@ -344,6 +357,25 @@ class Pipeline:
         if result.finish_reason == "length":
             # Guard exhausted: never present a cut-off answer as certified (spec §8).
             assurance = "low"
+        # S8 workspace: every attempt with provenance; the delivered one may be reused.
+        parent: str | None = None
+        stored = 0
+        for i, (ex_i, text_i, trust_i, vid_i) in enumerate(attempts):
+            last = i == len(attempts) - 1
+            content = {"text": text_i, "executor_id": ex_i, "verifier": vid_i}
+            if last:
+                content.update(policy_version=policy_version, assurance=assurance,
+                               executor_fp=self.executors[ex_i].fingerprint(), tier=tier,
+                               cell_id=key.cell_id)
+            usable = last and result.finish_reason != "length"
+            parent = self.workspace.put(rid, q, in_hash if usable else "", content, ex_i,
+                                        trust_i if trust_i != "delivered" or usable
+                                        else "rejected", trust_i == "verified",
+                                        [parent] if parent else [])
+            stored += parent is not None
+        tr.event(q, "stage.end", "S8", artifacts=stored,
+                 trust=[a[2] for a in attempts]) if stored else \
+            tr.event(q, "stage.skip", "S8", reason="workspace off (log_content=false)")
         resp = CascadeResponse(
             query_id=q, text=result.text, assurance=assurance,
             certificate=CertificateSummary(cell_id=key.cell_id, state=cell.state,
@@ -355,6 +387,40 @@ class Pipeline:
         )
         tr.event(q, "done", "S11", assurance=assurance, latency_ms=latency)
         return resp
+
+    def _reuse_answer(self, rid, req, profile, hit, rows, t0) -> CascadeResponse:
+        """S8 cache hit: the delivered answer of an identical earlier request under the same
+        policy version and executor fingerprint. No model call; certificate state is read
+        fresh from the registry (a revoked cell downgrades the reused answer)."""
+        q = req.query_id
+        parts = hit["cell_id"].split("|")
+        cell = self.registry.lookup(CellKey(task_type=parts[0], executor_id=parts[1],
+                                            verifier_id=parts[2], band=parts[3]))
+        assurance = hit["assurance"] if cell.state == "CERTIFIED" else "low"
+        self.trace.event(q, "workspace.hit", "S8", artifact=hit["artifact_id"],
+                         executor=hit["executor_id"], policy=hit["policy_version"])
+        self.trace.event(q, "route.decision", "S5", tier=hit["tier"],
+                         reason=f"workspace reuse of {hit['artifact_id']}",
+                         cell={"task_type": parts[0], "executor_id": parts[1],
+                               "verifier_id": parts[2], "band": parts[3]})
+        for st in ("S2", "S3a", "S3b", "S4", "S6", "S7"):
+            self.trace.event(q, "stage.skip", st, reason="workspace reuse")
+        self.trace.event(q, "stage.end", "S9", accepted=True, reason="reused delivered answer")
+        self.ledger.write(rows)
+        terms: dict[str, float] = {}
+        for r in rows:
+            terms[r.cost_term] = terms.get(r.cost_term, 0.0) + r.cost_usd
+        latency = (time.perf_counter() - t0) * 1000
+        self.trace.event(q, "ledger.delta", "S11", cost_usd=sum(terms.values()), terms=terms)
+        self.trace.event(q, "done", "S11", assurance=assurance, latency_ms=latency)
+        return CascadeResponse(
+            query_id=q, text=hit["text"], assurance=assurance,
+            certificate=CertificateSummary(cell_id=hit["cell_id"], state=cell.state,
+                                           epsilon=cell.epsilon, delta=cell.delta,
+                                           epoch=cell.epoch),
+            tier=hit["tier"], executor_id=hit["executor_id"], escalations=0,
+            cost_usd=sum(terms.values()), cost_terms=terms, tokens_in=0, tokens_out=0,
+            latency_ms=latency, trace_id=q)
 
     def _rules_answer(self, rid, req, profile, pf, rows, t0) -> CascadeResponse:
         """T0 rules executor: no model call. Not statistically certified (no calibration

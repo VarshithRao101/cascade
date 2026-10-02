@@ -53,11 +53,11 @@ class Workspace:
         if not self.enabled:
             return None
         rows = self.db.query(
-            "SELECT id, content, producer, created_at, ttl_s FROM artifacts WHERE input_hash=? "
+            "SELECT id, content, created_at, ttl_s FROM artifacts WHERE input_hash=? "
             "AND artifact_type='answer' AND trust IN ('verified','delivered') "
             "ORDER BY created_at DESC LIMIT 5", (input_hash,))
         now = datetime.now(UTC)
-        for aid, content, producer, created, ttl in rows:
+        for aid, content, created, ttl in rows:
             c = json.loads(content)
             age = (now - datetime.fromisoformat(created)).total_seconds()
             if age > (ttl or 0):
