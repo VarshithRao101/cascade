@@ -1,0 +1,104 @@
+"""Automatic correctness labels for benchmark items (docs/11 §3).
+
+numeric    GSM8K: last number in the response (or after '####' / 'answer:') equals gold
+math_expr  MATH-500: Math-Verify (HF, Apache-2.0) equivalence of \\boxed{} / final answer
+mc         MMLU-Pro: chosen option letter equals gold
+code_tests HumanEval+/MBPP+: extracted code + benchmark tests pass in the isolated runner
+Every grader returns (correct, extracted_answer) so the extraction is auditable.
+"""
+
+from __future__ import annotations
+
+import concurrent.futures as cf
+import re
+
+from certcascade.evalkit.datasets import Item
+from certcascade.executors.sandbox import run_python
+
+_NUM = re.compile(r"-?\$?\d[\d,]*(?:\.\d+)?")
+_POOL = cf.ThreadPoolExecutor(max_workers=2)
+MATH_TIMEOUT_S = 5.0
+
+
+def _to_float(s: str) -> float | None:
+    try:
+        return float(s.replace(",", "").replace("$", ""))
+    except ValueError:
+        return None
+
+
+def extract_numeric(text: str) -> str | None:
+    for marker in ("####", "answer is", "answer:", "Answer:"):
+        if marker in text:
+            m = _NUM.findall(text.split(marker)[-1])
+            if m:
+                return m[0]
+    m = _NUM.findall(text)
+    return m[-1] if m else None
+
+
+def grade_numeric(text: str, gold: str) -> tuple[bool, str | None]:
+    got = extract_numeric(text)
+    a, b = (_to_float(got) if got else None), _to_float(gold)
+    return (a is not None and b is not None and abs(a - b) < 1e-6), got
+
+
+def grade_math_expr(text: str, gold: str) -> tuple[bool, str | None]:
+    from math_verify import parse, verify
+
+    def work() -> tuple[bool, str | None]:
+        g = parse(f"${gold}$", parsing_timeout=None)
+        r = parse(text, parsing_timeout=None)
+        return bool(verify(g, r, timeout_seconds=None)), (str(r[-1]) if r else None)
+
+    try:
+        return _POOL.submit(work).result(timeout=MATH_TIMEOUT_S)
+    except cf.TimeoutError:
+        return False, "<grading timeout>"
+
+
+_MC = [re.compile(p) for p in (
+    r"(?i)answer\s*(?:is|:)?\s*\(?\**([A-J])\b",
+    r"^\s*\(?([A-J])[\).:]",
+    r"\b([A-J])\b\s*$",
+)]
+
+
+def extract_mc(text: str) -> str | None:
+    for pat in _MC:
+        m = pat.search(text.strip(), re.MULTILINE) if pat.flags & re.MULTILINE else None
+        m = m or pat.search(text.strip())
+        if m:
+            return m.group(1).upper()
+    return None
+
+
+def grade_mc(text: str, gold: str) -> tuple[bool, str | None]:
+    got = extract_mc(text)
+    return got == gold.strip().upper(), got
+
+
+def extract_code(text: str) -> str:
+    blocks = re.findall(r"```(?:python|py)?\s*\n(.*?)```", text, re.DOTALL)
+    return max(blocks, key=len) if blocks else text
+
+
+def grade_code(text: str, item: Item, timeout_s: float = 15.0) -> tuple[bool, str | None]:
+    code = extract_code(text)
+    if item.dataset == "humanevalplus" and item.entry_point and f"def {item.entry_point}" \
+            not in code:
+        code = item.question + code  # completion-style answer: prepend the signature
+    program = f"{code}\n\n{item.tests or ''}\n"
+    res = run_python(program, timeout_s=timeout_s)
+    status = "pass" if res.ok else ("timeout" if res.timed_out else "fail")
+    return res.ok, status
+
+
+def grade(item: Item, text: str) -> tuple[bool, str | None]:
+    if item.grading == "numeric":
+        return grade_numeric(text, item.answer)
+    if item.grading == "math_expr":
+        return grade_math_expr(text, item.answer)
+    if item.grading == "mc":
+        return grade_mc(text, item.answer)
+    return grade_code(text, item)
