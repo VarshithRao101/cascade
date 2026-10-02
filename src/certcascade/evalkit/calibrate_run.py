@@ -8,10 +8,12 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from certcascade.calibration.cells import build_cells
-from certcascade.calibration.fit import CalPoint, calibrate
+from certcascade.calibration.fit import CalPoint, calibrate, families_for
+from certcascade.calibration.n1 import attach_verdicts, pairings_for, save_audits
 from certcascade.calibration.length_fit import LengthPoint, fit_length
 from certcascade.calibration.length_fit import to_dict as length_to_dict
 from certcascade.concise.length_policy import CLASSES
+from certcascade.core.ids import sha
 from certcascade.estimator import DifficultyEstimator, ordinal_target
 from certcascade.estimator.features import Featurizer
 from certcascade.evalkit.matrix import (
@@ -19,7 +21,9 @@ from certcascade.evalkit.matrix import (
     executor_order,
     load_length_matrix,
     load_matrix,
+    load_verifier_matrix,
 )
+from certcascade.verifiers import verifier_family
 from certcascade.router.policy import CalibratedPolicy
 from certcascade.runtime import Runtime
 
@@ -32,6 +36,8 @@ class CalibrationRun:
     n_cal: int
     cells_written: int
     seconds: float
+    n_audit: int = 0
+    audit_cells: int = 0
 
 
 def to_points(est: DifficultyEstimator, items: list[LabeledItem]) -> list[CalPoint]:
@@ -101,15 +107,30 @@ def run_calibration(rt: Runtime, epsilon: float | None = None, delta: float | No
             [ordinal_target([x.correct[e] for e in executors]) for x in train],
             [x.task_type for x in train], k=len(executors))
     tr_pts, cal_pts = to_points(est, train), to_points(est, cal)
+    # N1 (P4): verifier verdicts, blind-spot audits on the audit split, pairing.
+    vm = load_verifier_matrix(rt.db)
+    audit_pts = to_points(est, load_matrix(rt.db, ["audit"], executors)) if vm else []
+    for pts in (tr_pts, cal_pts, audit_pts):
+        attach_verdicts(pts, vm)
     feat.save()
+    families = families_for(cal_pts, min_family_n)
+    pairings = pairings_for(
+        audit_pts, families, executors, eps, rt.pipeline.flags, cfg.verifiers.pairing,
+        {sm.id: sm.family for _, sm in cfg.models.all_submodels()},
+        {v.id: verifier_family(cfg, v.id) for v in cfg.verifiers.verifiers})
+    n_audit_cells = save_audits(rt.db, audit_pts, families, executors) if audit_pts else 0
     policy = calibrate(tr_pts, cal_pts, executors, eps, dlt,
-                       guarantee or cfg.policy.guarantee, margin, min_family_n, est.version)
+                       guarantee or cfg.policy.guarantee, margin, min_family_n, est.version,
+                       pairings, cfg.policy.max_escalations)
     length_note = fit_length_policy(rt, est, policy, train, cal, executors)
     policy.meta["length_note"] = length_note
     est.save(art / "estimator.joblib")
     policy.save(art / "policy.json")
     fps = {eid: ex.fingerprint() for eid, ex in rt.pipeline.executors.items()}
+    fps.update({f"verifier:{v.id}": sha(v.model_dump_json(), 16)
+                for v in cfg.verifiers.verifiers})
     cells = build_cells(policy, cal_pts, fps)
     for c in cells:
         rt.pipeline.registry.upsert(c)
-    return CalibrationRun(policy, est, len(train), len(cal), len(cells), time.time() - t0)
+    return CalibrationRun(policy, est, len(train), len(cal), len(cells), time.time() - t0,
+                          len(audit_pts), n_audit_cells)

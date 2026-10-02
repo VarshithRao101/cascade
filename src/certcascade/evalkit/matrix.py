@@ -61,3 +61,13 @@ def load_length_matrix(db: Database) -> dict[str, dict[str, dict[str, tuple[int,
                       "FROM length_labels"):
         out.setdefault(r[0], {}).setdefault(r[1], {})[r[2]] = (int(r[3]), int(r[4]))
     return out
+
+
+def load_verifier_matrix(db: Database) -> dict[tuple[str, str], dict[str, tuple[int, float]]]:
+    """(item_id, executor_id) -> verifier_id -> (passed, cost). Not-applicable checks are
+    stored as passed=0 (gated as a fail)."""
+    out: dict[tuple[str, str], dict[str, tuple[int, float]]] = {}
+    for r in db.query("SELECT item_id, executor_id, verifier_id, passed, applicable, cost_usd "
+                      "FROM verifier_labels WHERE prompt_hash=?", (TEMPLATE_HASH,)):
+        out.setdefault((r[0], r[1]), {})[r[2]] = (int(r[3]) * int(r[4]), float(r[5]))
+    return out
