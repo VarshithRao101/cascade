@@ -1,0 +1,66 @@
+-- CASCADE SQLite schema v1 (docs/07 §5). All tables created up front so later phases
+-- add behavior, not migrations.
+CREATE TABLE IF NOT EXISTS schema_version (version INTEGER NOT NULL);
+
+CREATE TABLE IF NOT EXISTS runs (
+  run_id TEXT PRIMARY KEY, started_at TEXT, finished_at TEXT, setup TEXT, profile TEXT,
+  config_hash TEXT, price_version TEXT, flags JSON, fingerprints JSON, meta JSON);
+
+CREATE TABLE IF NOT EXISTS ledger_events (
+  id INTEGER PRIMARY KEY, ts TEXT NOT NULL, run_id TEXT, query_id TEXT, session_id TEXT, turn INT,
+  stage TEXT, component TEXT, executor_id TEXT, model_name TEXT, model_fingerprint TEXT,
+  cost_term TEXT NOT NULL, tokens_in INT, tokens_out INT, cached_tokens INT, cost_usd REAL,
+  latency_ms REAL, energy_j REAL, energy_kind TEXT, price_version TEXT, prompt_hash TEXT,
+  cell_id TEXT, extra JSON);
+CREATE INDEX IF NOT EXISTS ix_ledger_run ON ledger_events(run_id);
+CREATE INDEX IF NOT EXISTS ix_ledger_query ON ledger_events(query_id);
+
+CREATE TABLE IF NOT EXISTS cert_cells (
+  cell_id TEXT PRIMARY KEY, task_type TEXT, executor_id TEXT, verifier_id TEXT, band TEXT,
+  length_class TEXT, session_state TEXT, state TEXT NOT NULL, epsilon REAL, delta REAL,
+  n INT, k INT, p_value REAL, threshold REAL, epoch INT, deps JSON, failsafe_target TEXT,
+  issued_at TEXT, revoked_at TEXT, revoke_reason TEXT, calibration_hash TEXT);
+
+CREATE TABLE IF NOT EXISTS cert_history (
+  id INTEGER PRIMARY KEY, ts TEXT, cell_id TEXT, epoch INT, old_state TEXT, new_state TEXT,
+  reason TEXT);
+
+CREATE TABLE IF NOT EXISTS cert_evidence (
+  cell_id TEXT, epoch INT, item_id TEXT, label INT, source TEXT, answer_hash TEXT,
+  PRIMARY KEY (cell_id, epoch, item_id));
+
+CREATE TABLE IF NOT EXISTS change_events (
+  id INTEGER PRIMARY KEY, ts TEXT, kind TEXT, component TEXT, old_fp TEXT, new_fp TEXT,
+  detail JSON, cells_revoked INT);
+
+CREATE TABLE IF NOT EXISTS fingerprints (
+  component TEXT, ts TEXT, fp TEXT, method TEXT, probe_set_hash TEXT);
+
+CREATE TABLE IF NOT EXISTS replays (
+  id INTEGER PRIMARY KEY, event_id INT, item_id TEXT, old_answer_hash TEXT,
+  new_answer_hash TEXT, equivalent INT, carried_label INT);
+
+CREATE TABLE IF NOT EXISTS audits (
+  id INTEGER PRIMARY KEY, ts TEXT, cell_id TEXT, query_id TEXT, label INT, labeler TEXT,
+  cost_usd REAL, reason TEXT);
+
+CREATE TABLE IF NOT EXISTS verifier_audits (
+  verifier_id TEXT, executor_id TEXT, band TEXT, task_type TEXT, n_wrong INT,
+  n_wrong_passed INT, n_right INT, n_right_failed INT, beta REAL, beta_ucb REAL, phi REAL,
+  ts TEXT);
+
+CREATE TABLE IF NOT EXISTS artifacts (
+  id TEXT PRIMARY KEY, run_id TEXT, query_id TEXT, artifact_type TEXT, content TEXT,
+  producer TEXT, input_hash TEXT, trust TEXT, verified INT, created_at TEXT, ttl_s INT,
+  parent_ids JSON);
+
+CREATE TABLE IF NOT EXISTS sessions (
+  session_id TEXT PRIMARY KEY, created_at TEXT, current_executor TEXT, smoothed_score REAL,
+  switches INT);
+
+CREATE TABLE IF NOT EXISTS turns (
+  session_id TEXT, turn INT, query_id TEXT, executor_id TEXT, switched INT, handoff_tokens INT,
+  PRIMARY KEY (session_id, turn));
+
+CREATE TABLE IF NOT EXISTS length_audits (
+  query_id TEXT, length_class TEXT, omission INT, correct INT, labeler TEXT);
