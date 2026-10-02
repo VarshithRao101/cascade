@@ -57,10 +57,15 @@ class Featurizer:
                                       normalize_embeddings=True, show_progress_bar=False)
             for (k, _), v in zip(todo, vecs, strict=True):
                 self._cache[k] = np.asarray(v, dtype=np.float32)
-            if self.cache_path:
-                self.cache_path.parent.mkdir(parents=True, exist_ok=True)
-                np.savez_compressed(self.cache_path, **self._cache)
+            self._dirty = True
         return np.stack([self._cache[k] for k in keys])
+
+    def save(self) -> None:
+        """Persist the embedding cache (batch jobs call this once; serving never does)."""
+        if self.cache_path and getattr(self, "_dirty", False):
+            self.cache_path.parent.mkdir(parents=True, exist_ok=True)
+            np.savez_compressed(self.cache_path, **self._cache)
+            self._dirty = False
 
     def transform(self, texts: list[str]) -> np.ndarray:
         emb = self.embed(texts)
