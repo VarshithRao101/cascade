@@ -20,6 +20,7 @@ from certcascade.core.types import CostRow, ExecTask
 from certcascade.evalkit.datasets import Item
 from certcascade.evalkit.estimate import Estimate, PlanItem, check_approval, estimate
 from certcascade.evalkit.grading import grade, reference_response
+from certcascade.evalkit.mock_difficulty import latent_difficulty
 from certcascade.evalkit.prompts import TEMPLATE_HASH, build_messages
 from certcascade.ledger.costs import Pricer
 from certcascade.pipeline.execution import execute_with_guard
@@ -79,9 +80,8 @@ def collect_labels(rt: Runtime, items: list[tuple[str, Item]], executor_ids: lis
     def one(job: tuple[str, Item, str]) -> None:
         split, it, ex_id = job
         ex = rt.pipeline.executors[ex_id]
-        meta = {"answer": reference_response(it),
-                "difficulty": float(it.meta.get("level", 5)) * 2 - 1 if "level" in it.meta
-                else 5.0}  # mock-only hints; real executors ignore meta
+        # Mock-only hints (gold + SYNTHETIC difficulty); real executors ignore meta.
+        meta = {"answer": reference_response(it), "difficulty": latent_difficulty(it)}
         task = ExecTask(query_id=f"{it.id}|{ex_id}", messages=build_messages(it), meta=meta,
                         max_tokens=2048)
         try:
