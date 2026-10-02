@@ -78,9 +78,11 @@ def build_program(question: str, answer_text: str) -> tuple[str | None, int]:
     q_defs = _DEF.findall(question)
     if not checks or not code.strip() or ("def " not in code and not q_defs):
         return None, len(checks)
-    if q_defs and f"def {q_defs[0]}" not in code:
-        code = question + "\n" + code  # completion-style answer: prepend the signature
-    return code + "\n\n" + "\n".join(checks) + "\n", len(checks)
+    if q_defs:
+        # The prompt's own defs come first (helpers such as encode_cyclic, and the signature
+        # for completion-style answers); the answer's definitions then override them.
+        code = question + "\n" + code
+    return "import math\n" + code + "\n\n" + "\n".join(checks) + "\n", len(checks)
 
 
 class VisibleTestsVerifier:
