@@ -407,6 +407,44 @@ def evaluate_n2_cmd(resplits: int = 20, config_dir: str | None = None) -> None:
         rt.close()
 
 
+@app.command(name="evaluate-gates")
+def evaluate_gates_cmd(config_dir: str | None = None) -> None:
+    """Break-even gates S3a/S3b: validation replay with and without them."""
+    from pathlib import Path
+
+    from certcascade.calibration.n1 import attach_verdicts
+    from certcascade.estimator import DifficultyEstimator
+    from certcascade.estimator.features import Featurizer
+    from certcascade.evalkit.be_eval import format_gates, replay_gates
+    from certcascade.evalkit.calibrate_run import to_points
+    from certcascade.evalkit.matrix import executor_order, load_matrix, load_verifier_matrix
+    from certcascade.router.breakeven import BreakEven
+    from certcascade.router.policy import CalibratedPolicy
+    from certcascade.runtime import build_runtime
+
+    rt = build_runtime(config_dir)
+    try:
+        art = Path(rt.cfg.settings.artifacts_dir)
+        feat = Featurizer(art / "embeddings_cache.npz")
+        est = DifficultyEstimator.load(art / "estimator.joblib", feat)
+        pol = CalibratedPolicy.load(art / "policy.json")
+        be = BreakEven.from_meta(pol.meta.get("breakeven"))
+        if be is None:
+            typer.echo("no break-even model in policy.json: run `cascade calibrate`", err=True)
+            raise typer.Exit(1)
+        items = load_matrix(rt.db, ["validation"], executor_order(rt.cfg))
+        pts = to_points(est, items)
+        attach_verdicts(pts, load_verifier_matrix(rt.db))
+        feat.save()
+        texts = {x.item.id: x.item.question for x in items}
+        text = format_gates([replay_gates(pts, texts, pol, be, a, b)
+                             for a, b in ((False, False), (True, False), (False, True),
+                                          (True, True))])
+        typer.echo(text)
+    finally:
+        rt.close()
+
+
 @app.command(name="evaluate-length")
 def evaluate_length_cmd(resplits: int = 20, config_dir: str | None = None) -> None:
     """N4: output tokens and accuracy per length class + validity re-splits."""

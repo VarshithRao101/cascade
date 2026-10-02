@@ -215,3 +215,27 @@ def test_session_hysteresis_flag_off_is_threshold_only(rt_d):
     rt.pipeline.flags._v["n2.hysteresis"] = False
     _turn(rt, "S2", "q", 1)
     assert _turn(rt, "S2", "q!!!", 2).executor_id == "mock-strong"
+
+
+def test_breakeven_gates_route_to_strongest(rt_d):
+    from certcascade.router.breakeven import BreakEven, FamilyStats
+
+    rt, policy = rt_d
+    _verify_policy(rt, policy, {"mock-small": "vfail", "mock-mid": "vfail"})
+    fam = {"math": FamilyStats({"mock-small": 1, "mock-mid": 5, "mock-strong": 10},
+                               {"mock-small": 0.0, "mock-mid": 0.0},
+                               {"mock-small": 4, "mock-mid": 4})}
+    policy.meta["breakeven"] = BreakEven([], 0.0, fam).to_meta()  # no S3a model
+    r = _ask(rt, "q", 40)
+    assert r.executor_id == "mock-strong" and r.escalations == 0
+    assert "verifier" not in r.cost_terms
+    s3b = [e for e in rt.trace.events("d40") if e.stage == "S3b" and e.type == "stage.end"][0]
+    assert s3b.data["strongest"] is True
+    # S3a: a model predicting negative savings bypasses the estimator entirely
+    policy.meta["breakeven"] = BreakEven([-1.0] + [0.0] * 6, 0.0, fam).to_meta()
+    r2 = _ask(rt, "q", 41)
+    assert r2.executor_id == "mock-strong" and "estimator" not in r2.cost_terms
+    rt.pipeline.flags._v["be.enabled"] = False
+    r3 = _ask(rt, "q", 42)  # gates off: both checks fail, two paid escalations
+    assert r3.escalations == 2 and "verifier" in r3.cost_terms
+    assert r3.cost_usd > r.cost_usd
