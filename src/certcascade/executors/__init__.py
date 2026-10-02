@@ -2,23 +2,24 @@
 
 from __future__ import annotations
 
-from certcascade.config.schema import CascadeConfig
+from certcascade.config.schema import CascadeConfig, ProviderConfig, SubModelConfig
 from certcascade.core.errors import ConfigError
 from certcascade.core.interfaces import Executor
 from certcascade.executors.mock import MockExecutor
 
 
-def build_executors(cfg: CascadeConfig) -> dict[str, Executor]:
-    out: dict[str, Executor] = {}
-    for _, sm in cfg.models.all_submodels():
-        kind = cfg.models.providers[sm.provider].kind
-        if kind == "mock":
-            assert sm.mock is not None
-            out[sm.id] = MockExecutor(sm.id, sm.model, sm.mock)
-        elif kind in ("openai_compatible", "ollama"):
-            from certcascade.executors.api_llm import LiteLLMExecutor
+def build_executor(sm: SubModelConfig, provider: ProviderConfig) -> Executor:
+    if provider.kind == "mock":
+        from certcascade.config.schema import MockParams
 
-            out[sm.id] = LiteLLMExecutor(sm, cfg.models.providers[sm.provider])
-        else:
-            raise ConfigError(f"unsupported provider kind '{kind}' (submodel {sm.id})")
-    return out
+        return MockExecutor(sm.id, sm.model, sm.mock or MockParams())
+    if provider.kind in ("openai_compatible", "ollama"):
+        from certcascade.executors.api_llm import LiteLLMExecutor
+
+        return LiteLLMExecutor(sm, provider)
+    raise ConfigError(f"unsupported provider kind '{provider.kind}' (submodel {sm.id})")
+
+
+def build_executors(cfg: CascadeConfig) -> dict[str, Executor]:
+    return {sm.id: build_executor(sm, cfg.models.providers[sm.provider])
+            for _, sm in cfg.models.all_submodels()}
