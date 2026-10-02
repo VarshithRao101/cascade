@@ -67,11 +67,11 @@ async function json<T>(r: Response): Promise<T> {
   return (await r.json()) as T
 }
 
-export async function chat(messages: ChatMsg[], model: string, detailed: boolean): Promise<ChatResult> {
+export async function chat(messages: ChatMsg[], model: string, detailed: boolean, sessionId?: string): Promise<ChatResult> {
   const r = await fetch('/v1/chat/completions', {
     method: 'POST',
     headers: headers(),
-    body: JSON.stringify({ model, messages, cascade: { detailed } }),
+    body: JSON.stringify({ model, messages, cascade: { detailed, session_id: sessionId } }),
   })
   const body = await json<{
     choices: { message: { content: string } }[]

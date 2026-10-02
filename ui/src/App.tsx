@@ -86,6 +86,8 @@ export default function App() {
   const [selected, setSelected] = useState<string | null>(null)
   const [srv, setSrv] = useState<Health | null>(null)
   const [srvErr, setSrvErr] = useState<string | null>(null)
+  // One CASCADE session per conversation (N2 session routing); renewed by "New session".
+  const [sessionId, setSessionId] = useState(() => 'ui-' + Math.random().toString(36).slice(2, 10))
   const endRef = useRef<HTMLDivElement>(null)
 
   useEffect(() => {
@@ -112,7 +114,7 @@ export default function App() {
     setInput('')
     setBusy(true)
     try {
-      const result = await chat([...history, { role: 'user', content: text }], profile, detailed)
+      const result = await chat([...history, { role: 'user', content: text }], profile, detailed, sessionId)
       const events = await trace(result.cascade.trace_id).catch(() => [])
       setTurns((ts) => ts.map((t) => (t.id === id ? { ...t, result, events } : t)))
     } catch (e) {
@@ -132,6 +134,7 @@ export default function App() {
           onClick={() => {
             setTurns([])
             setSelected(null)
+            setSessionId('ui-' + Math.random().toString(36).slice(2, 10))
           }}
         >
           + New session
