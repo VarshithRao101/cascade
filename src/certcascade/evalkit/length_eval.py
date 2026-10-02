@@ -14,9 +14,15 @@ from dataclasses import dataclass, field
 
 from certcascade.calibration.bounds import clopper_pearson_lcb
 from certcascade.calibration.length_fit import LengthPoint, _k, fit_length, length_loss
+from certcascade.calibration.n1 import delivered_executor
 from certcascade.concise.length_policy import CLASSES
 from certcascade.estimator import DifficultyEstimator
-from certcascade.evalkit.matrix import executor_order, load_length_matrix, load_matrix
+from certcascade.evalkit.matrix import (
+    executor_order,
+    load_length_matrix,
+    load_matrix,
+    load_verifier_matrix,
+)
 from certcascade.router.policy import CalibratedPolicy
 from certcascade.runtime import Runtime
 
@@ -44,10 +50,12 @@ def _points(rt: Runtime, est: DifficultyEstimator, pol: CalibratedPolicy,
     default_tokens = {r[0] + "|" + r[1]: int(r[2]) for r in rt.db.query(
         "SELECT item_id, executor_id, tokens_out FROM labels WHERE sample=0")}
     preds = est.predict_many([x.item.question for x in items])
+    vm = load_verifier_matrix(rt.db)
     pts, dtok = [], {}
     for x, p in zip(items, preds, strict=True):
         tp = pol.for_task(x.task_type)
-        e = ex[-1] if tp is None else tp.executors[tp.route(p.score, p.uncertainty)[0]]
+        e = ex[-1] if tp is None else delivered_executor(
+            tp, x.item.id, x.task_type, p.score, p.uncertainty, x.correct, x.cost, vm)
         row = lm.get(x.item.id, {}).get(e)
         if row and len(row) == len(CLASSES):
             pts.append(LengthPoint(x.item.id, x.task_type, p.length_class,

@@ -11,7 +11,12 @@ from certcascade.calibration.cells import build_cells
 from certcascade.calibration.fit import CalPoint, calibrate, families_for
 from certcascade.calibration.length_fit import LengthPoint, fit_length
 from certcascade.calibration.length_fit import to_dict as length_to_dict
-from certcascade.calibration.n1 import attach_verdicts, pairings_for, save_audits
+from certcascade.calibration.n1 import (
+    attach_verdicts,
+    delivered_executor,
+    pairings_for,
+    save_audits,
+)
 from certcascade.concise.length_policy import CLASSES
 from certcascade.core.ids import sha
 from certcascade.estimator import DifficultyEstimator, ordinal_target
@@ -71,10 +76,12 @@ def fit_length_policy(rt: Runtime, est: DifficultyEstimator, policy: CalibratedP
     est.fit_length_probs([x.item.question for x, _ in tr],
                          {c: [r[c][0] for r in rows] for c in CLASSES})
     preds = est.predict_many([x.item.question for x in cal])
+    vm = load_verifier_matrix(rt.db)
     pts: list[LengthPoint] = []
     for x, p in zip(cal, preds, strict=True):
         tp = policy.for_task(x.task_type)
-        ex = executors[-1] if tp is None else tp.executors[tp.route(p.score, p.uncertainty)[0]]
+        ex = executors[-1] if tp is None else delivered_executor(
+            tp, x.item.id, x.task_type, p.score, p.uncertainty, x.correct, x.cost, vm)
         row = lm.get(x.item.id, {}).get(ex)
         if row and len(row) == len(CLASSES):
             pts.append(LengthPoint(x.item.id, x.task_type, p.length_class,

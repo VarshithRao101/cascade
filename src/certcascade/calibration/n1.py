@@ -68,3 +68,15 @@ def save_audits(db: Database, audit_pts: Sequence[CalPoint], families: dict[str,
         [(c.verifier, c.executor, c.band, c.family, c.n_wrong, c.n_wrong_passed, c.n_right,
           c.n_right_failed, c.beta, c.beta_ucb, c.phi, ts) for c in cells.values()])
     return len(cells)
+
+
+def delivered_executor(tp, item_id: str, task_type: str, score: float, uncertainty: float,
+                       correct: dict[str, int], cost: dict[str, float],
+                       vm: dict[tuple[str, str], dict[str, tuple[int, float]]]) -> str:
+    """Who actually answers this item under the policy (route + N1 verify/escalate).
+    Length (N4) certificates must be fitted and evaluated on this executor's answers."""
+    from certcascade.calibration.fit import simulate
+
+    cp = CalPoint(item_id, task_type, score, uncertainty, correct, cost)
+    attach_verdicts([cp], vm)
+    return simulate(cp, tp).executor
