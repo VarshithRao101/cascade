@@ -14,10 +14,11 @@ import random
 from dataclasses import dataclass, field
 
 from certcascade.calibration.bounds import clopper_pearson_lcb
-from certcascade.calibration.fit import CalPoint, calibrate, evaluate_policy
+from certcascade.calibration.fit import CalPoint, calibrate, evaluate_policy, simulate
+from certcascade.calibration.n1 import attach_verdicts
 from certcascade.estimator import DifficultyEstimator
 from certcascade.evalkit.calibrate_run import to_points
-from certcascade.evalkit.matrix import executor_order, load_matrix
+from certcascade.evalkit.matrix import executor_order, load_matrix, load_verifier_matrix
 from certcascade.router.policy import CalibratedPolicy
 from certcascade.runtime import Runtime
 
@@ -48,20 +49,30 @@ def _replay(points: list[CalPoint], policy: CalibratedPolicy, executors: list[st
             setup: str) -> ReplayRow:
     strong = executors[-1]
     used: list[str] = []
+    costs: list[float] = []
     for p in points:
         if setup == "A":
             used.append(strong)
+            costs.append(p.cost[strong])
         elif setup == "A0":
             used.append(executors[0])
+            costs.append(p.cost[executors[0]])
         else:
+            # The current policy end to end: route, and verify/escalate where the family's
+            # certificate includes it (N1). Cost includes checks and escalations.
             tp = policy.for_task(p.task_type)
-            used.append(strong if tp is None else tp.executors[tp.route(p.score,
-                                                                        p.uncertainty)[0]])
+            if tp is None:
+                used.append(strong)
+                costs.append(p.cost[strong])
+            else:
+                o = simulate(p, tp)
+                used.append(o.executor)
+                costs.append(o.cost)
     n = len(points)
     acc = sum(p.correct[e] for p, e in zip(points, used, strict=True)) / n
     excess = sum((not p.correct[e]) and p.correct[strong]
                  for p, e in zip(points, used, strict=True)) / n
-    cost = sum(p.cost[e] for p, e in zip(points, used, strict=True)) / n * 1000
+    cost = sum(costs) / n * 1000
     share = {e: used.count(e) / n for e in executors}
     return ReplayRow(setup, n, acc, excess, cost, share)
 
@@ -70,7 +81,8 @@ def replay_validation(rt: Runtime, policy: CalibratedPolicy,
                       est: DifficultyEstimator) -> list[ReplayRow]:
     ex = executor_order(rt.cfg)
     val = to_points(est, load_matrix(rt.db, ["validation"], ex))
-    return [_replay(val, policy, ex, s) for s in ("A", "A0", "D-lite")]
+    attach_verdicts(val, load_verifier_matrix(rt.db))
+    return [_replay(val, policy, ex, s) for s in ("A", "A0", "D")]
 
 
 def validity_resplits(rt: Runtime, est: DifficultyEstimator, epsilon: float, delta: float,
@@ -111,7 +123,8 @@ def validity_resplits(rt: Runtime, est: DifficultyEstimator, epsilon: float, del
 
 
 def format_report(rows: list[ReplayRow], vr: ValidityReport) -> str:
-    lines = ["Replay on 'validation' (label matrix; G-rel = excess error vs strong-only)",
+    lines = ["Replay on 'validation' (label + verifier matrix; D = current policy incl. N1 "
+             "verify/escalate; G-rel = excess error vs strong-only)",
              "| Setup | n | accuracy | excess vs strong | $/1k q | executor share |",
              "|---|---|---|---|---|---|"]
     for r in rows:

@@ -15,7 +15,8 @@ def rt(tmp_path):
 
 
 def _req(i: int, **meta) -> TaskRequest:
-    return TaskRequest(query_id=f"q{i}", messages=[Message(role="user", content="What is two plus two?")],
+    return TaskRequest(query_id=f"q{i}",
+                       messages=[Message(role="user", content="What is two plus two?")],
                        source="eval", meta={"answer": "4", "difficulty": 2.0, **meta})
 
 
