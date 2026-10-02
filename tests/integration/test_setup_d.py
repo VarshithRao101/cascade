@@ -89,13 +89,22 @@ def test_d_routes_easy_cheap_hard_strong_and_is_certified(rt_d):
     assert "estimator" in easy.cost_terms
 
 
-def test_revoked_cell_fails_safe_to_strong(rt_d):
+def test_revoked_cell_fails_safe_to_nearest_certified_above(rt_d):
     rt, _ = rt_d
     revoked = rt.pipeline.registry.revoke("mock-small", "new-fingerprint", "model swapped")
     assert revoked
     r = _ask(rt, "q", 3)
-    assert r.executor_id == "mock-strong" and r.assurance == "certified"
+    # F(c): cheapest CERTIFIED cell above the revoked one (docs/08 §7)
+    assert r.executor_id == "mock-mid" and r.assurance == "certified"
     assert any(e.type == "failsafe" for e in rt.trace.events("d3"))
+    assert "failsafe_overhead" in r.cost_terms and "generation" not in r.cost_terms
+    rt.pipeline.registry.revoke("mock-mid", "new-fingerprint", "model swapped")
+    rt.pipeline.registry.revoke("mock-strong", "new-fingerprint", "model swapped")
+    r2 = _ask(rt, "q", 4)  # nothing certified above: strongest, low assurance
+    assert r2.executor_id == "mock-strong" and r2.assurance == "low"
+    rt.pipeline.flags._v["n5.failsafe"] = False  # ablation: keeps serving the revoked cell
+    r3 = _ask(rt, "q", 5)
+    assert r3.executor_id == "mock-small" and r3.assurance == "low"
 
 
 def test_length_policy_applied_and_detailed_override(rt_d):
