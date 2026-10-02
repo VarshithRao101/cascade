@@ -218,15 +218,26 @@ class Pipeline:
                           band=band)
             cell = self.registry.lookup(key)
             failsafe = False
-            if cell.state == "REVOKED" and cell.failsafe_target:
+            if cell.state == "REVOKED" and self.flags.on("n5.failsafe"):
+                # N5 fail-safe map F(c): the cheapest CERTIFIED cell above, same task. Its
+                # own certified path (incl. verify/escalate) then applies. None -> strongest
+                # executor, delivered with low assurance (its cell is not certified).
+                order = tp.executors if tp is not None else \
+                    [s.id for _, s in self.cfg.models.all_submodels()]
+                target = self.registry.failsafe_for(key, order)
                 failsafe = True
-                tr.event(q, "failsafe", "S5", from_cell=key.cell_id, to_cell=cell.failsafe_target,
-                         reason=cell.revoke_reason)
-                t_task, t_ex, t_ver, t_band = cell.failsafe_target.split("|")[:4]
-                key = CellKey(task_type=t_task, executor_id=t_ex, verifier_id=t_ver, band=t_band)
-                cell = self.registry.lookup(key)
-                ex_id = t_ex
-                entry_idx = None  # fail-safe: strongest executor, no verify-and-escalate
+                if target is not None:
+                    tr.event(q, "failsafe", "S5", from_cell=key.cell_id,
+                             to_cell=target.key.cell_id, reason=cell.revoke_reason)
+                    key, cell, ex_id = target.key, target, target.key.executor_id
+                    entry_idx = order.index(ex_id) if tp is not None else None
+                else:
+                    strongest = order[-1]
+                    tr.event(q, "failsafe", "S5", from_cell=key.cell_id, to_cell=None,
+                             reason=f"{cell.revoke_reason}; no certified cell above -> "
+                                    f"{strongest}, low assurance")
+                    ex_id, entry_idx = strongest, None
+                why = f"{why}; fail-safe -> {ex_id}"
             tier, sm = self.cfg.models.submodel(ex_id)
             decision = RouteDecision(cell=key, cell_state=cell.state, tier=tier, reason=why,
                                      margin_bump=bumped, failsafe=failsafe)
@@ -240,7 +251,7 @@ class Pipeline:
             else:
                 length_class, length_why = None, "no certified length policy: default prompt"
         else:
-            tp, entry_idx, sess = None, None, None
+            tp, entry_idx, sess, failsafe = None, None, None, False
             for st, why in (("S2", "estimator (setup A)"), ("S3b", "break-even (P5)"),
                             ("S4", "session (P5)")):
                 tr.event(q, "stage.skip", st, reason=f"setup A; {why}")
@@ -295,7 +306,9 @@ class Pipeline:
             meta["length_class"] = length_class
         task = ExecTask(query_id=q, messages=messages, meta=meta,
                         max_tokens=MAX_TOKENS[length_class] if length_class else 1024)
-        result, gen_rows = self._execute_with_guard(rid, req, sm.id, sm.model, task, key)
+        result, gen_rows = self._execute_with_guard(
+            rid, req, sm.id, sm.model, task, key,
+            term="failsafe_overhead" if setup == "D" and failsafe else "generation")
         rows += gen_rows
         attempts = [[sm.id, result.text, "delivered", None]]  # executor, text, trust, verifier
 
