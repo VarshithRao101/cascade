@@ -16,7 +16,7 @@ from certcascade.config.schema import MockParams
 from certcascade.core.ids import sha
 from certcascade.core.types import ExecResult, ExecTask
 
-WRONG_SUFFIX = " [mock-wrong]"
+WRONG_TEXT = "mock-wrong-answer"
 
 
 def approx_tokens(text: str) -> int:
@@ -45,7 +45,7 @@ class MockExecutor:
         difficulty = float(task.meta.get("difficulty", 0.0))
         rng = _rng(task.query_id, self.model)
         correct = rng.random() < self.p_correct(difficulty)
-        full = gold if correct else gold + WRONG_SUFFIX
+        full = gold if correct else WRONG_TEXT
 
         continuation = bool(task.meta.get("continuation", False))
         truncated = (not continuation) and rng.random() < self.params.truncate_rate

@@ -1,0 +1,6 @@
+{
+  "_note": "Items whose own reference solution fails our grader (measured 2026-10-02, runs/gold_grader_check.json). Excluded from labels and metrics to avoid label noise (assumption A2). Splits stay frozen; exclusion is applied at load time.",
+  "heplus-032": "HumanEval/32 (find_zero): benchmark test raises TypeError on the canonical solution",
+  "mbppplus-590": "MBPP+ 590: canonical solution fails the plus tests",
+  "mbppplus-599": "MBPP+ 599: canonical solution exceeds the 15 s test timeout"
+}

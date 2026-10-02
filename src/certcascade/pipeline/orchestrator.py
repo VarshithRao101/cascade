@@ -24,7 +24,6 @@ from certcascade.core.types import (
     CellKey,
     CertificateSummary,
     CostRow,
-    ExecResult,
     ExecTask,
     Message,
     RouteDecision,
@@ -32,14 +31,9 @@ from certcascade.core.types import (
 )
 from certcascade.ledger.costs import Pricer
 from certcascade.ledger.ledger import Ledger
+from certcascade.pipeline.execution import execute_with_guard
 from certcascade.pipeline.trace import TraceCollector
 from certcascade.storage.db import Database
-
-MAX_CONTINUATIONS = 3
-CONTINUE_PROMPT = (
-    "Continue exactly where you stopped. Do not repeat anything already written, "
-    "do not add a preamble."
-)
 
 
 class Pipeline:
@@ -157,39 +151,25 @@ class Pipeline:
 
     # --------------------------------------------------------------- helpers
     def _execute_with_guard(self, rid, req, executor_id, model_name, task, key):
-        """Run once; if finish_reason == 'length', continue (bounded) and stitch (docs/06 S6)."""
-        ex = self.executors[executor_id]
+        """Execute with the shared truncation guard; one ledger row per round (docs/06 S6)."""
+        q = task.query_id
+        self.trace.event(q, "exec.start", "S6", executor=executor_id)
+        result, rounds = execute_with_guard(self.executors[executor_id], task)
+        prompt_hash = sha(json.dumps([m.model_dump() for m in task.messages]))
         rows: list[CostRow] = []
-        text = ""
-        result: ExecResult | None = None
-        for i in range(MAX_CONTINUATIONS + 1):
-            meta = dict(task.meta)
-            msgs = task.messages
-            if i > 0:
-                meta.update(continuation=True, continuation_done=len(text))
-                msgs = [*task.messages, Message(role="assistant", content=text),
-                        Message(role="user", content=CONTINUE_PROMPT)]
-            self.trace.event(task.query_id, "exec.start", "S6", executor=executor_id, round=i)
-            result = ex.run(task.model_copy(update={"meta": meta, "messages": msgs}))
-            text += result.text
-            cost = self.pricer.cost(executor_id, result.tokens_in, result.tokens_out,
-                                    result.cached_tokens)
+        for i, r in enumerate(rounds):
+            cost = self.pricer.cost(executor_id, r.tokens_in, r.tokens_out, r.cached_tokens)
             rows.append(self._row(
                 rid, req, "S6", "executor", "generation", executor_id=executor_id,
-                model_name=model_name, model_fingerprint=result.model_fingerprint,
-                tokens_in=result.tokens_in, tokens_out=result.tokens_out,
-                cached_tokens=result.cached_tokens, cost_usd=cost,
-                latency_ms=result.latency_ms, cell_id=key.cell_id,
-                prompt_hash=sha(json.dumps([m.model_dump() for m in task.messages])),
-                extra={"round": i, "finish_reason": result.finish_reason}))
-            self.trace.event(task.query_id, "exec.end", "S6", executor=executor_id, round=i,
-                             finish_reason=result.finish_reason, tokens_out=result.tokens_out)
-            if result.finish_reason != "length":
-                break
-        assert result is not None
+                model_name=model_name, model_fingerprint=r.model_fingerprint,
+                tokens_in=r.tokens_in, tokens_out=r.tokens_out, cached_tokens=r.cached_tokens,
+                cost_usd=cost, latency_ms=r.latency_ms, cell_id=key.cell_id,
+                prompt_hash=prompt_hash, extra={"round": i, "finish_reason": r.finish_reason}))
+            self.trace.event(q, "exec.end", "S6", executor=executor_id, round=i,
+                             finish_reason=r.finish_reason, tokens_out=r.tokens_out)
         if result.finish_reason == "length":
-            self.trace.event(task.query_id, "error", "S6", reason="truncation guard exhausted")
-        return result.model_copy(update={"text": text}), rows
+            self.trace.event(q, "error", "S6", reason="truncation guard exhausted")
+        return result, rows
 
     def _row(self, rid: str, req: TaskRequest, stage: str, component: str, term: str,
              **kw) -> CostRow:

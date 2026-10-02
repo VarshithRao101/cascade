@@ -10,11 +10,10 @@ import random
 
 from certcascade.core.ids import sha
 from certcascade.core.types import ExecResult, ExecTask, VerifierResult
-from certcascade.executors.mock import WRONG_SUFFIX
 
 
 def mock_is_correct(text: str, gold: str) -> bool:
-    return text.strip() == gold.strip() and not text.endswith(WRONG_SUFFIX)
+    return text.strip() == gold.strip()
 
 
 class MockVerifier:

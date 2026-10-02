@@ -191,10 +191,20 @@ def freeze_splits(name: str, data_dir: str | Path = "data", force: bool = False)
     return entry
 
 
-def load_split(name: str, split: str, data_dir: str | Path = "data") -> list[Item]:
+def exclusions(data_dir: str | Path = "data") -> dict[str, str]:
+    p = Path(data_dir) / "EXCLUSIONS.json"
+    if not p.exists():
+        return {}
+    return {k: v for k, v in json.loads(p.read_text("utf-8")).items() if not k.startswith("_")}
+
+
+def load_split(name: str, split: str, data_dir: str | Path = "data",
+               apply_exclusions: bool = True) -> list[Item]:
+    """Items of one frozen split. Gold-broken items (data/EXCLUSIONS.json) are dropped."""
     d = Path(data_dir)
     ids = set(json.loads((d / "splits" / f"{name}.json").read_text())[split])
     lock = json.loads((d / "SPLITS.lock").read_text())
     if _h(sorted(ids)) != lock[name]["hashes"][split]:
         raise RuntimeError(f"{name}/{split}: split file does not match SPLITS.lock")
-    return [it for it in load_items(name, d) if it.id in ids]
+    skip = exclusions(d) if apply_exclusions else {}
+    return [it for it in load_items(name, d) if it.id in ids and it.id not in skip]
