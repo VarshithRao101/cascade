@@ -126,6 +126,45 @@ def labels(
         rt.close()
 
 
+@app.command(name="labels-length")
+def labels_length(
+    datasets: str = "gsm8k,math500,mmlu_pro,humanevalplus,mbppplus",
+    splits: str = "train,calibration,validation",
+    executors: str = "all",
+    limit: int = typer.Option(0, help="max items per dataset+split (0 = all)"),
+    workers: int = 4,
+    approve: str | None = typer.Option(None, help="approval code for paid plans"),
+    config_dir: str | None = None,
+) -> None:
+    """N4 length labels: every executor at every length class L0..L3."""
+    from certcascade.evalkit.datasets import load_split
+    from certcascade.evalkit.estimate import ApprovalRequired
+    from certcascade.evalkit.length_labels import collect_length_labels
+    from certcascade.runtime import build_runtime
+
+    rt = build_runtime(config_dir)
+    try:
+        ex_ids = (list(rt.pipeline.executors) if executors == "all"
+                  else [e.strip() for e in executors.split(",")])
+        items = []
+        for ds_name in datasets.split(","):
+            for sp in splits.split(","):
+                its = load_split(ds_name.strip(), sp.strip())
+                items += [(sp.strip(), it) for it in (its[:limit] if limit else its)]
+        try:
+            s = collect_length_labels(rt, items, ex_ids, approve=approve, workers=workers)
+        except ApprovalRequired as e:
+            typer.echo(str(e), err=True)
+            raise typer.Exit(2) from None
+        typer.echo(f"run {s.run_id}: done={s.done} skipped={s.skipped} errors={s.errors} "
+                   f"cost=${s.cost_usd:.4f}")
+        for c in s.accuracy:
+            typer.echo(f"  {c}: accuracy {s.accuracy[c]:.1%}, mean output tokens "
+                       f"{s.tokens_out[c]:.0f}")
+    finally:
+        rt.close()
+
+
 @app.command()
 def baselines(split: str = "validation", tune_split: str = "calibration",
               routellm: bool = True, config_dir: str | None = None) -> None:
@@ -166,6 +205,11 @@ def calibrate(epsilon: float | None = None, delta: float | None = None,
     typer.echo(f"guarantee {p.meta['guarantee']}: excess error <= {p.meta['epsilon']} "
                f"with prob >= 1-{p.meta['delta']} "
                f"(per family delta {p.meta['delta_per_family']:.4f})")
+    typer.echo(f"length (N4): {p.meta.get('length_note', '-')}")
+    for fam, lp in sorted(p.length.items()):
+        typer.echo(f"  {fam:<9} offset={lp['offset']:+d} n={lp['n']} k={lp['k']} "
+                   f"p={lp['p_value']:.4f} {'CERTIFIED' if lp['certified'] else 'not certified'}"
+                   f"  eps_len={lp['epsilon']}")
     for t, tp in sorted(p.tasks.items()):
         tag = "CERTIFIED" if tp.certified else "not certified"
         typer.echo(f"  {t:<9} cuts={tp.cuts} n={tp.n} k={tp.k} p={tp.p_value:.4f} {tag}"

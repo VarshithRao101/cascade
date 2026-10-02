@@ -52,3 +52,12 @@ def load_matrix(db: Database, splits: list[str], executors: list[str],
                     {e: row[e][0] for e in executors}, {e: row[e][1] for e in executors},
                     {e: row[e][2] for e in executors}))
     return out
+
+
+def load_length_matrix(db: Database) -> dict[str, dict[str, dict[str, tuple[int, int]]]]:
+    """item_id -> executor_id -> length class -> (correct, tokens_out)."""
+    out: dict[str, dict[str, dict[str, tuple[int, int]]]] = {}
+    for r in db.query("SELECT item_id, executor_id, length_class, correct, tokens_out "
+                      "FROM length_labels"):
+        out.setdefault(r[0], {}).setdefault(r[1], {})[r[2]] = (int(r[3]), int(r[4]))
+    return out
