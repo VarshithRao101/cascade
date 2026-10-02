@@ -359,8 +359,8 @@ class Pipeline:
     def _session_params(self, policy) -> SessionParams:
         d = dict((policy.meta or {}).get("session") or {})
         params = SessionParams(**{k: d[k] for k in ("alpha", "gamma_up", "gamma_down",
-                                                    "pinned") if k in d})
-        if not self.flags.on("n2.hysteresis"):
+                                                    "pinned", "fallback_strongest") if k in d})
+        if not self.flags.on("n2.hysteresis") and not params.fallback_strongest:
             params = SessionParams(alpha=params.alpha)  # γ = 0: threshold-only switching
         return params
 

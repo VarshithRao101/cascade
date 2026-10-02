@@ -22,6 +22,7 @@ class SessionParams:
     gamma_up: float = 0.0
     gamma_down: float = 0.0
     pinned: bool = False  # baseline: never switch after turn 1
+    fallback_strongest: bool = False  # no certified parameters: strongest after turn 1
 
     def as_dict(self) -> dict:
         return asdict(self)
@@ -43,7 +44,9 @@ def session_step(tp: TaskPolicy, state: SessionState, score: float, uncertainty:
         return idx, SessionState(idx, score, 0, 1), False
     sbar = params.alpha * score + (1.0 - params.alpha) * (state.smoothed or score)
     k = state.index
-    if not params.pinned:
+    if params.fallback_strongest:
+        k = len(tp.executors) - 1
+    elif not params.pinned:
         last = len(tp.executors) - 1
         while k < last and sbar > tp.cuts[k] + params.gamma_up:
             k += 1

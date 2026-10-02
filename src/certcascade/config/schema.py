@@ -128,6 +128,12 @@ class PolicyConfig(_Strict):
     strong_tier: Literal["T1", "T2", "T3"] = "T3"
     length_epsilon: float = Field(0.05, gt=0.0, lt=1.0)  # N4 ε_len (excess omission vs L3)
     length_delta: float = Field(0.10, gt=0.0, lt=1.0)
+    # N2 (P5): session-level certificate. Handoff drift after a switch must come from a
+    # measured switch matrix; None = unknown, so N2 is not calibrated (per-turn routing).
+    session_delta: float = Field(0.10, gt=0.0, lt=1.0)
+    session_drift_down: float | None = Field(None, ge=0.0, le=1.0)
+    session_drift_up: float | None = Field(None, ge=0.0, le=1.0)
+    session_drift_source: str = "unset"  # "switch-matrix <date>" or "SYNTHETIC"
     profiles: dict[str, ProfileConfig]
     flags: dict[str, bool] = Field(default_factory=dict)  # ablation flags, docs/05
 

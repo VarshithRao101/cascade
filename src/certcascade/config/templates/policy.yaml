@@ -2,6 +2,10 @@
 guarantee: G-rel        # D-013 (proposed): excess error vs strong-only
 max_escalations: 2
 strong_tier: T3
+# N2 handoff drift for the MOCK world only (SYNTHETIC); real values come from a switch matrix
+session_drift_down: 0.10
+session_drift_up: 0.03
+session_drift_source: SYNTHETIC
 profiles:
   cascade:          {epsilon: 0.05, delta: 0.10, setup: A}
   "cascade:strict": {epsilon: 0.02, delta: 0.05, setup: A}
