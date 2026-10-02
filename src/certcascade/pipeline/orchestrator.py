@@ -36,6 +36,12 @@ from certcascade.ledger.ledger import Ledger
 from certcascade.pipeline.execution import execute_with_guard
 from certcascade.pipeline.trace import TraceCollector
 from certcascade.prefilter.rules import PrefilterResult, prefilter
+from certcascade.router.session import (
+    SessionParams,
+    SessionState,
+    compact_history,
+    session_step,
+)
 from certcascade.storage.db import Database
 
 
@@ -125,13 +131,33 @@ class Pipeline:
             tr.event(q, "estimate", "S2", score=round(est.score, 3),
                      u=round(est.uncertainty, 3), task=task_type, L=est.length_class,
                      severity=est.severity, version=est.estimator_version, ms=round(est_ms, 1))
-            for st, why in (("S3b", "post-estimator break-even (P5)"), ("S4", "session (P5)")):
-                tr.event(q, "stage.skip", st, reason=why)
+            tr.event(q, "stage.skip", "S3b", reason="post-estimator break-even (P5)")
             # S5 route + cell lookup + fail-safe (N5 groundwork).
             tp = policy.for_task(task_type)
             entry_idx = None
             bumped = False
-            if tp is None:
+            sess = None
+            if tp is not None and req.session_id:
+                # S4 (N2): session hysteresis decides the executor for this turn.
+                params = self._session_params(policy)
+                prev = self._load_session(req.session_id)
+                idx, new_state, switched = session_step(tp, prev, est.score,
+                                                        est.uncertainty, params)
+                sess = (req.session_id, prev, new_state, switched, tp.executors)
+                entry_idx = idx
+                ex_id, band = tp.executors[idx], tp.band(idx)
+                why = (f"session turn {new_state.turns}: s̄={new_state.smoothed:.2f}"
+                       + (f", switched {tp.executors[prev.index]} -> {ex_id}" if switched
+                          else ", kept executor" if prev.index is not None else ", entry"))
+                tr.event(q, "stage.end", "S4", turn=new_state.turns,
+                         smoothed=round(new_state.smoothed, 3), switched=switched,
+                         executor=ex_id, params=params.as_dict())
+            else:
+                tr.event(q, "stage.skip", "S4", reason="no session id" if tp is not None
+                         else "task not calibrated")
+            if sess is not None:
+                pass  # executor chosen by the session step above
+            elif tp is None:
                 ex_id = [sm.id for _, sm in self.cfg.models.all_submodels()][-1]
                 band = "all"
                 why = f"task '{task_type}' not calibrated -> strongest"
@@ -172,7 +198,7 @@ class Pipeline:
             else:
                 length_class, length_why = None, "no certified length policy: default prompt"
         else:
-            tp, entry_idx = None, None
+            tp, entry_idx, sess = None, None, None
             for st, why in (("S2", "estimator (setup A)"), ("S3b", "break-even (P5)"),
                             ("S4", "session (P5)")):
                 tr.event(q, "stage.skip", st, reason=f"setup A; {why}")
@@ -192,9 +218,29 @@ class Pipeline:
 
         # S6 execute (+ truncation guard). The length class sets the style instruction and
         # the per-round max_tokens cap; the guard continues anything that hits the cap.
+        history = list(req.messages)
+        handoff_removed = 0
+        if setup == "D" and sess is not None and sess[3]:
+            # N2 switch: the new executor gets no prompt cache for the history (cache loss)
+            # and, with n2.handoff_summary, a compact extractive handoff summary.
+            hist_tokens = sum(len(m.content) for m in history[:-1]) // 4
+            if self.flags.on("n2.handoff_summary"):
+                min_ctx = min(self.cfg.models.submodel(e)[1].ctx for e in sess[4])
+                history, handoff_removed = compact_history(history, min_ctx // 2)
+            price = self.pricer.prices.models[sm.id]
+            loss = hist_tokens * max(0.0, price.input_per_mtok - price.cached_input_per_mtok)
+            rows.append(self._row(rid, req, "S4", "session", "cache_loss", executor_id=sm.id,
+                                  tokens_in=hist_tokens, cost_usd=loss / 1_000_000,
+                                  extra={"estimate": True}))
+            rows.append(self._row(rid, req, "S4", "session", "handoff", executor_id=sm.id,
+                                  extra={"tokens_removed": handoff_removed,
+                                         "note": "extractive summary; sent tokens are counted "
+                                                 "as generation input"}))
+            tr.event(q, "handoff", "S4", to_executor=sm.id, history_tokens=hist_tokens,
+                     tokens_removed=handoff_removed)
         messages = [Message(role="system",
                             content=system_prompt(req.overrides.detailed, length_class)),
-                    *req.messages]
+                    *history]
         meta = dict(req.meta)
         meta["task_type"] = task_type
         if length_class:
@@ -246,6 +292,8 @@ class Pipeline:
             result, gen_rows = self._execute_with_guard(rid, req, sm.id, sm.model, task, key,
                                                         term="escalation")
             rows += gen_rows
+        if setup == "D" and sess is not None:
+            self._save_session(sess, req, sm.id, handoff_removed)
         tr.event(q, "stage.skip", "S8", reason="workspace (P5)")
         tr.event(q, "stage.end", "S9", accepted=True, reason=accept_reason,
                  escalations=escalations)
@@ -306,6 +354,41 @@ class Pipeline:
                                            epoch=0),
             tier="T0", executor_id="rules", escalations=0, cost_usd=sum(terms.values()),
             cost_terms=terms, tokens_in=0, tokens_out=0, latency_ms=latency, trace_id=q)
+
+    # ------------------------------------------------------------- sessions (N2)
+    def _session_params(self, policy) -> SessionParams:
+        d = dict((policy.meta or {}).get("session") or {})
+        params = SessionParams(**{k: d[k] for k in ("alpha", "gamma_up", "gamma_down",
+                                                    "pinned") if k in d})
+        if not self.flags.on("n2.hysteresis"):
+            params = SessionParams(alpha=params.alpha)  # γ = 0: threshold-only switching
+        return params
+
+    def _load_session(self, session_id: str) -> SessionState:
+        rows = self.db.query("SELECT current_executor, smoothed_score, switches FROM sessions "
+                             "WHERE session_id=?", (session_id,))
+        if not rows or rows[0][0] is None:
+            return SessionState()
+        turns = self.db.query("SELECT COUNT(*) FROM turns WHERE session_id=?",
+                              (session_id,))[0][0]
+        exs = [sm.id for _, sm in self.cfg.models.all_submodels()]
+        d = self._d_components()
+        if d is not None:
+            any_tp = next(iter(d[1].tasks.values()), None)
+            exs = any_tp.executors if any_tp else exs
+        idx = exs.index(rows[0][0]) if rows[0][0] in exs else None
+        return SessionState(idx, rows[0][1], rows[0][2] or 0, turns)
+
+    def _save_session(self, sess, req, delivered: str, handoff_removed: int) -> None:
+        sid, _, st, switched, executors = sess
+        current = executors[st.index]
+        self.db.execute(
+            "INSERT INTO sessions (session_id, created_at, current_executor, smoothed_score, "
+            "switches) VALUES (?,?,?,?,?) ON CONFLICT(session_id) DO UPDATE SET "
+            "current_executor=excluded.current_executor, smoothed_score=excluded.smoothed_score, "
+            "switches=excluded.switches", (sid, now_iso(), current, st.smoothed, st.switches))
+        self.db.execute("INSERT OR REPLACE INTO turns VALUES (?,?,?,?,?,?)",
+                        (sid, st.turns, req.query_id, delivered, int(switched), handoff_removed))
 
     def warmup(self) -> bool:
         """Load Setup D components and run one prediction so the first user request is fast.

@@ -183,3 +183,35 @@ def test_prefilter_rules_answer_and_severity_floor(rt_d):
     assert "severity" in dec.data["reason"]
     rt.pipeline.flags._v["prefilter.enabled"] = False
     assert _ask(rt, "what is 12*(3+4)?", 32).executor_id != "rules"
+
+
+def _turn(rt, sid, text, i):
+    return rt.pipeline.handle(TaskRequest(
+        query_id=f"s{i}", session_id=sid, messages=[Message(role="user", content=text)],
+        meta={"answer": "x", "difficulty": 1.0}))
+
+
+def test_session_hysteresis_keeps_then_switches(rt_d):
+    rt, policy = rt_d
+    tp = policy.tasks["math"]
+    policy.meta["session"] = {"alpha": 1.0, "gamma_up": 50.0, "gamma_down": 50.0}
+    a = _turn(rt, "S1", "q", 1)  # easy entry -> cheapest
+    b = _turn(rt, "S1", "q!!!", 2)  # hard, but huge gamma keeps the session executor
+    assert a.executor_id == b.executor_id == tp.executors[0]
+    s4 = [e for e in rt.trace.events("s2") if e.stage == "S4" and e.type == "stage.end"][0]
+    assert s4.data["turn"] == 2 and s4.data["switched"] is False
+    policy.meta["session"] = {"alpha": 1.0, "gamma_up": 0.0, "gamma_down": 0.0}
+    c = _turn(rt, "S1", "q!!!", 3)
+    assert c.executor_id == "mock-strong" and "cache_loss" in c.cost_terms
+    assert any(e.type == "handoff" for e in rt.trace.events("s3"))
+    row = rt.db.query("SELECT current_executor, switches FROM sessions WHERE session_id='S1'")
+    assert row[0][0] == "mock-strong" and row[0][1] == 1
+    assert rt.db.query("SELECT COUNT(*) FROM turns WHERE session_id='S1'")[0][0] == 3
+
+
+def test_session_hysteresis_flag_off_is_threshold_only(rt_d):
+    rt, policy = rt_d
+    policy.meta["session"] = {"alpha": 1.0, "gamma_up": 50.0, "gamma_down": 50.0}
+    rt.pipeline.flags._v["n2.hysteresis"] = False
+    _turn(rt, "S2", "q", 1)
+    assert _turn(rt, "S2", "q!!!", 2).executor_id == "mock-strong"
