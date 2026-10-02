@@ -60,21 +60,21 @@ class _Label:
 
 
 def load_labeled(rt: Runtime, splits: list[str], datasets: list[str] | None = None,
-                 data_dir: str = "data") -> list[_Label]:
+                 data_dir: str = "data",
+                 items: list[tuple[str, Item]] | None = None) -> list[_Label]:
+    """Labeled answers for the given splits (or for explicit (split, Item) pairs)."""
     rows = rt.db.query(
         "SELECT item_id, executor_id, text, correct, cost_usd, tokens_in, tokens_out "
         "FROM labels WHERE prompt_hash=? AND sample=0", (TEMPLATE_HASH,))
     by_item: dict[str, list] = {}
     for r in rows:
         by_item.setdefault(r[0], []).append(r)
-    out: list[_Label] = []
-    for split in splits:
-        for name in datasets or sorted(TASK_OF_DATASET):
-            for it in load_split(name, split, data_dir):
-                for r in by_item.get(it.id, []):
-                    out.append(_Label(split, it, r[1], r[2] or "", int(r[3]), float(r[4]),
-                                      int(r[5]), int(r[6])))
-    return out
+    if items is None:
+        items = [(split, it) for split in splits
+                 for name in datasets or sorted(TASK_OF_DATASET)
+                 for it in load_split(name, split, data_dir)]
+    return [_Label(split, it, r[1], r[2] or "", int(r[3]), float(r[4]), int(r[5]), int(r[6]))
+            for split, it in items if split in splits for r in by_item.get(it.id, [])]
 
 
 def _existing(rt: Runtime) -> set[tuple[str, str, str]]:
@@ -96,13 +96,14 @@ def plan_judges(rt: Runtime, jobs: list[tuple[_Label, str]]) -> Estimate:
 
 def collect_verifier_labels(rt: Runtime, splits: list[str], verifier_ids: list[str] | None = None,
                             approve: str | None = None, workers: int = 4,
-                            dry_run: bool = False, datasets: list[str] | None = None
+                            dry_run: bool = False, datasets: list[str] | None = None,
+                            items: list[tuple[str, Item]] | None = None
                             ) -> tuple[Estimate, VLabelSummary]:
     if "test" in splits:
         raise ValueError("refusing to verifier-label the frozen test split")
     vcfg = {v.id: v for v in rt.cfg.verifiers.verifiers}
     vids = verifier_ids or list(vcfg)
-    labeled = load_labeled(rt, splits, datasets)
+    labeled = load_labeled(rt, splits, datasets, items=items)
     answers = {(lab.item.id, lab.executor_id): lab for lab in labeled}
     have = _existing(rt)
     jobs: list[tuple[_Label, str]] = []
@@ -132,7 +133,7 @@ def collect_verifier_labels(rt: Runtime, splits: list[str], verifier_ids: list[s
     def one(job: tuple[_Label, str]) -> None:
         lab, vid = job
         v = vcfg[vid]
-        task_type = TASK_OF_DATASET[lab.item.dataset]
+        task_type = lab.item.task_type
         try:
             if v.kind == "agreement":
                 partner = answers.get((lab.item.id, v.executor))
