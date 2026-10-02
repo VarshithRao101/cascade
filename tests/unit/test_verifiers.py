@@ -66,7 +66,7 @@ def test_code_verifier_pass_fail_na():
     mbpp = v.verify(task(MBPP_PROMPT), res("def square(x):\n    return x * x\n"))
     assert good.passed and good.applicable
     assert not bad.passed and bad.applicable
-    assert not completion.applicable  # no 'def' in the answer -> nothing to run
+    assert completion.passed  # completion-style answer: the signature is prepended
     assert not na.applicable and not na.passed
     assert mbpp.passed
 
