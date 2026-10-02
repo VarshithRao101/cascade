@@ -484,6 +484,38 @@ def check_changes_cmd(
         typer.echo(f"  CHANGED {comp}: {old} -> {new}; revoked {len(rep.revoked[comp])} cells")
 
 
+@app.command()
+def recertify(executor: str, workers: int = 4, config_dir: str | None = None) -> None:
+    """N5: replay calibration prompts on a changed executor, carry labels over where the
+    answer is equivalent, relabel only the flip set, re-test and reissue certificates."""
+    from certcascade.certificate.recert import recertify as run_recert
+    from certcascade.runtime import build_runtime
+
+    rt = build_runtime(config_dir)
+    try:
+        if executor not in rt.pipeline.executors:
+            typer.echo(f"unknown executor '{executor}'", err=True)
+            raise typer.Exit(2)
+        provider = rt.cfg.models.submodel(executor)[1].provider
+        if rt.cfg.models.providers[provider].kind != "mock":
+            typer.echo("replaying on a real provider is a paid job: run the label dry-run "
+                       "for this executor first (CLAUDE.md) - refusing", err=True)
+            raise typer.Exit(2)
+        rep = run_recert(rt, executor, workers)
+    finally:
+        rt.close()
+    typer.echo(f"replayed {rep.replayed} calibration items on {rep.executor}: carried "
+               f"{rep.carried}, flip set {rep.flips} (labels needed), correctness changed "
+               f"{rep.labels_changed}; label savings {rep.label_savings:.0%} vs full "
+               f"relabeling; replay cost ${rep.replay_cost_usd:.4f}; verifier re-runs "
+               f"{rep.verdicts_rerun}; carry-over {'on' if rep.carry_over else 'OFF'}")
+    for fam, f in sorted(rep.families.items()):
+        typer.echo(f"  {fam:<9} {'CERTIFIED' if f['certified'] else 'not certified'} "
+                   f"n={f['n']} k={f['k']} p={f['p_value']:.4f} cuts {f['old_cuts']} -> "
+                   f"{f['cuts']}{' verify' if f['verify'] else ''}")
+    typer.echo(f"{rep.cells_issued} cells reissued (new epoch)")
+
+
 @app.command(name="evaluate-length")
 def evaluate_length_cmd(resplits: int = 20, config_dir: str | None = None) -> None:
     """N4: output tokens and accuracy per length class + validity re-splits."""

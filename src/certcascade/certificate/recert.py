@@ -219,12 +219,15 @@ def recertify(rt, executor_id: str, workers: int = 4) -> RecertReport:
     agree = [v for v in cfg.verifiers.verifiers if v.kind == "agreement"]
     if agree:
         ids = [v.id for v in agree]
+        cal_ids = [(it.id,) for _, it in items]
         for v in agree:
-            if v.executor == executor_id:  # this executor is the partner: all rows stale
-                rt.db.execute("DELETE FROM verifier_labels WHERE verifier_id=?", (v.id,))
+            if v.executor == executor_id:  # this executor is the partner: rows stale
+                rt.db.executemany("DELETE FROM verifier_labels WHERE verifier_id='"
+                                  + v.id.replace("'", "") + "' AND item_id=?", cal_ids)
             else:  # this executor is the generator being checked
-                rt.db.execute("DELETE FROM verifier_labels WHERE verifier_id=? AND "
-                              "executor_id=?", (v.id, executor_id))
+                rt.db.executemany("DELETE FROM verifier_labels WHERE verifier_id='"
+                                  + v.id.replace("'", "") + "' AND executor_id='"
+                                  + executor_id.replace("'", "") + "' AND item_id=?", cal_ids)
         collect_verifier_labels(rt, ["calibration"], ids, items=items)
     # Re-test the same fixed sequence on the updated calibration labels.
     feat = Featurizer(art / "embeddings_cache.npz")
