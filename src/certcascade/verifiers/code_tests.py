@@ -9,6 +9,7 @@ Known blind spot: visible examples are few, so wrong-but-plausible code often pa
 
 from __future__ import annotations
 
+import ast
 import re
 import time
 
@@ -20,19 +21,41 @@ from certcascade.verifiers.answers import question_of
 _DEF = re.compile(r"^\s*def\s+(\w+)\s*\(", re.MULTILINE)
 
 
+_ARROW = re.compile(r"^(?P<call>\w+\(.*\))\s*(?:=>|->|➞|==|→|should return|returns?)\s*"
+                    r"(?P<want>.+?)\s*$")
+
+
+def _valid(stmt: str) -> bool:
+    try:
+        ast.parse(stmt)
+        return True
+    except SyntaxError:
+        return False
+
+
 def visible_checks(question: str) -> list[str]:
-    """Assert statements built from the prompt's doctests and assert lines."""
+    """Assert statements built from the prompt's examples: doctests (`>>> f(x)` + output
+    line), arrow examples (`f(x) => y`, `f(x) -> y`, `f(x) ➞ y`; for `-> 19 - 5 - 6 = 8`
+    the value after the last '=' is used) and literal `assert` lines. Examples that do not
+    parse as Python are dropped (prompts contain informal notation)."""
     checks: list[str] = []
+    names = set(_DEF.findall(question))
     lines = question.splitlines()
     for i, line in enumerate(lines):
         s = line.strip()
+        stmt = None
         if s.startswith(">>>"):
             expr = s[3:].strip()
             nxt = lines[i + 1].strip() if i + 1 < len(lines) else ""
             if expr and nxt and not nxt.startswith(">>>") and not nxt.startswith('"""'):
-                checks.append(f"assert ({expr}) == ({nxt}), {expr!r}")
+                stmt = f"assert ({expr}) == ({nxt}), {expr!r}"
         elif s.startswith("assert "):
-            checks.append(s)
+            stmt = s
+        elif (m := _ARROW.match(s)) and m.group("call").split("(")[0] in names:
+            want = m.group("want").rstrip(".,;").split("=")[-1].strip()
+            stmt = f"assert ({m.group('call')}) == ({want}), {m.group('call')!r}"
+        if stmt and _valid(stmt):
+            checks.append(stmt)
     return checks
 
 
