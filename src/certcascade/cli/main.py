@@ -318,6 +318,34 @@ def evaluate_d(resplits: int = 20, config_dir: str | None = None) -> None:
         rt.close()
 
 
+@app.command(name="evaluate-n1")
+def evaluate_n1_cmd(resplits: int = 20, config_dir: str | None = None) -> None:
+    """X-N1: naive verifier cascade vs global-beta (composed) vs N1 (end to end)."""
+    from pathlib import Path
+
+    from certcascade.estimator import DifficultyEstimator
+    from certcascade.estimator.features import Featurizer
+    from certcascade.evalkit.n1_eval import evaluate_n1, format_n1
+    from certcascade.router.policy import CalibratedPolicy
+    from certcascade.runtime import build_runtime
+
+    rt = build_runtime(config_dir)
+    try:
+        art = Path(rt.cfg.settings.artifacts_dir)
+        feat = Featurizer(art / "embeddings_cache.npz")
+        est = DifficultyEstimator.load(art / "estimator.joblib", feat)
+        pol = CalibratedPolicy.load(art / "policy.json")
+        rep = evaluate_n1(rt, est, pol, resplits)
+        feat.save()
+        text = format_n1(rep)
+        out = Path(rt.cfg.settings.runs_dir) / "n1_report.md"
+        out.write_text(text + "\n", encoding="utf-8")
+        typer.echo(text)
+        typer.echo(f"saved: {out}")
+    finally:
+        rt.close()
+
+
 @app.command(name="evaluate-length")
 def evaluate_length_cmd(resplits: int = 20, config_dir: str | None = None) -> None:
     """N4: output tokens and accuracy per length class + validity re-splits."""
