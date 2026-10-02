@@ -66,8 +66,12 @@ def changed_paths() -> list[str]:
 # Added lines that look like credentials (assigned key/token/secret values, common key
 # prefixes). Blocks the commit for ANY file, including .env.example.
 SECRET_CONTENT = re.compile(
-    r"(?i)(?:(?:api[_-]?key|token|secret|password)[A-Z0-9_]*\s*[=:]\s*['\"]?[A-Za-z0-9_\-]{16,})"
-    r"|(?:sk-[A-Za-z0-9_\-]{20,})"
+    # NAME containing key/token/secret/password = a 16+ char value mixing letters and digits
+    # (so env-var NAMES such as `api_key_env: CASCADE_AGGREGATOR_KEY` never match)
+    r"(?i)[A-Z0-9_]*(?:key|token|secret|passw(?:or)?d)[A-Z0-9_]*\s*[=:]\s*['\"]?"
+    r"(?=[^\s'\"]*\d)(?=[^\s'\"]*[A-Za-z])[A-Za-z0-9_\-./+]{16,}"
+    # common key prefixes anywhere
+    r"|sk-[A-Za-z0-9_\-]{20,}"
 )
 
 
