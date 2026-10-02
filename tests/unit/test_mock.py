@@ -16,7 +16,7 @@ def _task(i: int, difficulty: float = 5.0, **meta) -> ExecTask:
 def test_factories_build_from_templates():
     cfg = load_config(templates_dir())
     assert set(build_executors(cfg)) == {"mock-small", "mock-mid", "mock-strong"}
-    assert set(build_verifiers(cfg)) == {"mock-check", "mock-judge"}
+    assert set(build_verifiers(cfg)) == {"mock-check", "mock-judge", "mock-agree"}
 
 
 def test_deterministic():
