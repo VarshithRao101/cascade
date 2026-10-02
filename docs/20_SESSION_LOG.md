@@ -101,3 +101,19 @@ P2 starts on "next".
 - The cold-start bug was found and fixed.
 
 **Next:** P3 (concise controller + N4) on "next". The real-model run needs the aggregator details + key.
+
+## Session 1 (continued) — 2026-10-02 — Phase P3
+
+**Owner:** "next" (still no API key), so P3 was built and checked on mock labels.
+
+**Built:** parts 3.1–3.6 (see the [13](13_ROADMAP.md) P3 record). 125 tests passing.
+
+**Decisions:** D-033 … D-037.
+
+**Key findings:**
+- N4 cuts output tokens by 47% vs always-L3, within ε_len, with 0 violations.
+- The naive length target was biased; per-class probability models fixed it.
+- vs the default prompt, N4 uses +16% tokens, an unresolved mock artifact.
+- ruff's SIM905 rule collapses `"...".split()` stopword strings into 400+ char lines; use wrapped list literals.
+
+**Next:** P4 (verifiers, blind-spot audits, N1) on "next". Real runs need the aggregator details + key.

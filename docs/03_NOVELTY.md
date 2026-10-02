@@ -144,6 +144,10 @@ Overall project novelty: **about 6.5–7/10**. That is publishable at a solid ve
 
 **Ablation:** `n4.risk_length=false` (heuristic length class). **Kill criterion:** if omission labels prove unreliable (low agreement between labelers), report it as a limitation and keep the length policy as a feature.
 
+**Status (2026-10-02, P3, MOCK):** implemented and certified.
+- −47% output tokens vs always-L3, with 0.8% excess omission (ε_len 5%) and 0 violations in 20 re-splits.
+- vs the default prompt it is +16% tokens, a mock artifact. **To be re-measured on real models.**
+
 ---
 
 ## The owner's base idea, as a feature

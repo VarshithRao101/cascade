@@ -1,6 +1,6 @@
 # 13 — Roadmap
 
-**Current position: P2 COMPLETE on mock labels (2026-10-02). Real-model numbers wait for the owner's aggregator details + key. P3 waits for "next".**
+**Current position: P3 COMPLETE on mock labels (2026-10-02). Real-model numbers wait for the owner's aggregator details + key. P4 waits for "next".**
 
 Workflow (D-022): parts → test each part → end-of-phase check → wait for "next".
 
@@ -124,3 +124,23 @@ End-of-phase check (MEASURED on MOCK labels; plumbing and statistics only, not r
 Findings to carry forward:
 - The uncertainty u is wide (±1.6 on average, up to ±3.4), so the margin rule sends most traffic to the strong tier. Better u (conformal or quantile regression) is the main lever for savings. **Measure it on real labels first.**
 - The first-request cold start (Hub check + model load) was about 2 minutes before the fix. Now: local-cache load + warm-up at startup.
+
+## P3 completion record (2026-10-02)
+| Part | Delivered | Tests |
+|---|---|---|
+| 3.1 | Length classes L0–L3: instructions, per-class max_tokens caps, `detailed` forces L3; length-aware prompt templates with separate hashes | 3 |
+| 3.2 | Truncation guard: overlap-aware stitching (drops a repeated tail of ≥12 chars); per-round cap kept; an exhausted guard downgrades assurance to "low" | 3 |
+| 3.3 | Completeness checker: graded correctness for verifiable items; key-fact coverage (question-aware lexical matcher, pluggable `FactMatcher`) for open-ended | 5 |
+| 3.4 | N4: length-aware mock + synthetic needed length; length labels (31,560); length head (per-class correctness models, tolerance 0.03); certified per-family offsets via fixed-sequence LTT; `cascade labels-length`, `cascade calibrate` fits routing + length | 6 + 1 |
+| 3.5 | Pipeline: certified class decided before generation (prompt + cap), trace `concise.final` with reason; UI length chip | 1 |
+| 3.6 | `cascade evaluate-length`: tokens and accuracy per delivered class vs always-L3 and the default prompt + 20 re-splits | — |
+
+End-of-phase check (MEASURED on MOCK labels; plumbing and statistics only):
+- `pytest`: 125 passed. `ruff` clean. UI `tsc` clean.
+- Length labels: accuracy L0 44.0% / L1 65.6% / L2 73.7% / L3 74.9%; mean output tokens 10 / 36 / 72 / 158.
+- First length head ("shortest class that happened to be right") was biased short, so calibration had to add slack (offsets +2/+2/+3). Per-class probability head → offsets 0/0/0.
+- N4 on validation: 104.6 output tokens vs 199.2 for always-L3 (**−47%**); accuracy 89.3% vs 90.1%; excess omission 0.8% ≤ ε_len 5%; per delivered class L0 n=3 100%, L1 n=62 87.1%, L2 n=234 88.9%, L3 n=74 91.9%; validity 0 raw / 0 significant violations in 20 re-splits.
+- **Negative (mock artifact):** N4 uses 16% MORE tokens than the default prompt. The mock gives the default prompt L2-length tokens with no omission risk, which is unrealistic; this must be re-measured on real models.
+- Live UI: answers carry a certified length chip (e.g. L2 at 90 tokens, L3 at 198).
+
+Combined guarantee as implemented: excess error vs strong-L3 ≤ ε + ε_len with probability ≥ 1 − (δ + δ_len) (union bound).
