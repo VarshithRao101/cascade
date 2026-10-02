@@ -16,7 +16,8 @@ from certcascade.concise.style import system_prompt
 from certcascade.config.loader import config_hash
 from certcascade.config.schema import CascadeConfig
 from certcascade.core.flags import Flags
-from certcascade.core.ids import now_iso, run_id as new_run_id, sha
+from certcascade.core.ids import now_iso, sha
+from certcascade.core.ids import run_id as new_run_id
 from certcascade.core.interfaces import Executor, Verifier
 from certcascade.core.types import (
     CascadeResponse,
@@ -61,7 +62,9 @@ class Pipeline:
         self.run_id: str | None = None
 
     # ------------------------------------------------------------------ runs
-    def start_run(self, setup: str = "A", profile: str = "cascade", meta: dict | None = None) -> str:
+    def start_run(
+        self, setup: str = "A", profile: str = "cascade", meta: dict | None = None
+    ) -> str:
         rid = new_run_id()
         fps = {eid: ex.fingerprint() for eid, ex in self.executors.items()}
         self.db.execute(
