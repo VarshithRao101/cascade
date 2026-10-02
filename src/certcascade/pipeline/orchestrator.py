@@ -3,7 +3,8 @@
 Setup A (strong-only) and Setup D-lite (estimator + certified policy + cells, P2). Stages
 that later phases fill in are present as explicit, traced stubs so the Route Rail and the
 ledger already have their final shape: S1 pre-filter (P5), S3a/S3b break-even (P5),
-S4 session (P5), S7 verify (P4), S8 workspace (P5), S10 concise length policy (P3).
+S4 session (P5), S8 workspace (P5). S7 verify-and-escalate (N1) is live since P4 and
+S10 concise length policy (N4) since P3.
 """
 
 from __future__ import annotations
@@ -121,6 +122,7 @@ class Pipeline:
                 tr.event(q, "stage.skip", st, reason=why)
             # S5 route + cell lookup + fail-safe (N5 groundwork).
             tp = policy.for_task(task_type)
+            entry_idx = None
             bumped = False
             if tp is None:
                 ex_id = [sm.id for _, sm in self.cfg.models.all_submodels()][-1]
@@ -128,9 +130,13 @@ class Pipeline:
                 why = f"task '{task_type}' not calibrated -> strongest"
             else:
                 idx, bumped = tp.route(est.score, est.uncertainty)
+                entry_idx = idx
                 ex_id, band = tp.executors[idx], tp.band(idx)
                 why = f"policy {policy.version} cuts={tp.cuts}" + (" +margin" if bumped else "")
-            key = CellKey(task_type=task_type, executor_id=ex_id, verifier_id="none", band=band)
+            vid0 = tp.verifier_for(entry_idx) if tp is not None and entry_idx is not None \
+                else None
+            key = CellKey(task_type=task_type, executor_id=ex_id, verifier_id=vid0 or "none",
+                          band=band)
             cell = self.registry.lookup(key)
             failsafe = False
             if cell.state == "REVOKED" and cell.failsafe_target:
@@ -141,6 +147,7 @@ class Pipeline:
                 key = CellKey(task_type=t_task, executor_id=t_ex, verifier_id=t_ver, band=t_band)
                 cell = self.registry.lookup(key)
                 ex_id = t_ex
+                entry_idx = None  # fail-safe: strongest executor, no verify-and-escalate
             tier, sm = self.cfg.models.submodel(ex_id)
             decision = RouteDecision(cell=key, cell_state=cell.state, tier=tier, reason=why,
                                      margin_bump=bumped, failsafe=failsafe)
@@ -154,6 +161,7 @@ class Pipeline:
             else:
                 length_class, length_why = None, "no certified length policy: default prompt"
         else:
+            tp, entry_idx = None, None
             for st, why in (("S2", "estimator (setup A)"), ("S3b", "break-even (P5)"),
                             ("S4", "session (P5)")):
                 tr.event(q, "stage.skip", st, reason=f"setup A; {why}")
@@ -177,6 +185,7 @@ class Pipeline:
                             content=system_prompt(req.overrides.detailed, length_class)),
                     *req.messages]
         meta = dict(req.meta)
+        meta["task_type"] = task_type
         if length_class:
             meta["length_class"] = length_class
         task = ExecTask(query_id=q, messages=messages, meta=meta,
@@ -184,10 +193,51 @@ class Pipeline:
         result, gen_rows = self._execute_with_guard(rid, req, sm.id, sm.model, task, key)
         rows += gen_rows
 
-        # S7-S9: verification (P4) and workspace (P5) not yet active.
-        tr.event(q, "stage.skip", "S7", reason="verifiers arrive in P4")
+        # S7 verify-and-escalate (N1). The certificate covers this whole loop end to end:
+        # pass -> accept; fail -> escalate (TaskPolicy.next_on_fail; the last allowed
+        # escalation goes straight to the strongest executor, which is never verified).
+        escalations, accept_reason = 0, f"setup {setup}: no verification in this cell"
+        idx = entry_idx
+        verify_on = (tp is not None and idx is not None and tp.verify
+                     and self.flags.on("n1.verify"))
+        if not verify_on:
+            tr.event(q, "stage.skip", "S7", reason="cell has no paired verifier")
+        while verify_on:
+            vid = tp.verifier_for(idx)
+            if vid is None:
+                accept_reason = (f"accepted from {sm.id} (strongest: not verified)"
+                                 if escalations else "no verifier for this executor")
+                break
+            if vid not in self.verifiers:
+                tr.event(q, "error", "S7", reason=f"verifier '{vid}' not configured; "
+                                                   "answer delivered as low assurance")
+                cell = cell.model_copy(update={"state": "UNCERTIFIED"})
+                break
+            vr = self.verifiers[vid].verify(task, result)
+            rows.append(self._row(rid, req, "S7", vid, "verifier", executor_id=sm.id,
+                                  tokens_in=vr.tokens_in, tokens_out=vr.tokens_out,
+                                  cost_usd=vr.cost_usd, latency_ms=vr.latency_ms,
+                                  cell_id=key.cell_id,
+                                  extra={"passed": vr.passed, "applicable": vr.applicable,
+                                         "escalation": escalations}))
+            tr.event(q, "verify.result", "S7", verifier=vid, executor=sm.id, passed=vr.passed,
+                     applicable=vr.applicable, cost_usd=vr.cost_usd)
+            if vr.passed:
+                accept_reason = f"{vid} passed the answer from {sm.id}"
+                break
+            nxt = tp.next_on_fail(idx, escalations)
+            escalations += 1
+            tr.event(q, "escalate", "S7", from_executor=sm.id, to_executor=tp.executors[nxt],
+                     reason=f"{vid} failed" + ("" if vr.applicable else " (not applicable)"),
+                     escalation=escalations)
+            idx = nxt
+            tier, sm = self.cfg.models.submodel(tp.executors[idx])
+            result, gen_rows = self._execute_with_guard(rid, req, sm.id, sm.model, task, key,
+                                                        term="escalation")
+            rows += gen_rows
         tr.event(q, "stage.skip", "S8", reason="workspace (P5)")
-        tr.event(q, "stage.end", "S9", accepted=True, reason=f"setup {setup}: no verifier yet")
+        tr.event(q, "stage.end", "S9", accepted=True, reason=accept_reason,
+                 escalations=escalations)
         tr.event(q, "concise.final", "S10", length_class=length_class, reason=length_why,
                  tokens_out=result.tokens_out, truncated=result.finish_reason == "length")
 
@@ -198,7 +248,8 @@ class Pipeline:
             cost_terms[r.cost_term] = cost_terms.get(r.cost_term, 0.0) + r.cost_usd
         total_cost = sum(cost_terms.values())
         overhead_ms = (time.perf_counter() - t0) * 1000
-        latency = overhead_ms + sum(r.latency_ms for r in rows if r.cost_term == "generation")
+        latency = overhead_ms + sum(r.latency_ms for r in rows
+                                    if r.cost_term in ("generation", "escalation"))
         tr.event(q, "ledger.delta", "S11", cost_usd=total_cost, terms=cost_terms)
         assurance = "certified" if cell.state == "CERTIFIED" else "low"
         if result.finish_reason == "length":
@@ -209,7 +260,7 @@ class Pipeline:
             certificate=CertificateSummary(cell_id=key.cell_id, state=cell.state,
                                            epsilon=cell.epsilon, delta=cell.delta,
                                            epoch=cell.epoch),
-            tier=decision.tier, executor_id=sm.id, escalations=0, cost_usd=total_cost,
+            tier=tier, executor_id=sm.id, escalations=escalations, cost_usd=total_cost,
             cost_terms=cost_terms, tokens_in=sum(r.tokens_in for r in rows),
             tokens_out=sum(r.tokens_out for r in rows), latency_ms=latency, trace_id=q,
         )
@@ -241,7 +292,8 @@ class Pipeline:
         return self._d_cache
 
     # --------------------------------------------------------------- helpers
-    def _execute_with_guard(self, rid, req, executor_id, model_name, task, key):
+    def _execute_with_guard(self, rid, req, executor_id, model_name, task, key,
+                            term: str = "generation"):
         """Execute with the shared truncation guard; one ledger row per round (docs/06 S6)."""
         q = task.query_id
         self.trace.event(q, "exec.start", "S6", executor=executor_id)
@@ -251,7 +303,7 @@ class Pipeline:
         for i, r in enumerate(rounds):
             cost = self.pricer.cost(executor_id, r.tokens_in, r.tokens_out, r.cached_tokens)
             rows.append(self._row(
-                rid, req, "S6", "executor", "generation", executor_id=executor_id,
+                rid, req, "S6", "executor", term, executor_id=executor_id,
                 model_name=model_name, model_fingerprint=r.model_fingerprint,
                 tokens_in=r.tokens_in, tokens_out=r.tokens_out, cached_tokens=r.cached_tokens,
                 cost_usd=cost, latency_ms=r.latency_ms, cell_id=key.cell_id,
