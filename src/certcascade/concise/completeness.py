@@ -14,8 +14,14 @@ import re
 from dataclasses import dataclass
 from typing import Protocol
 
-_STOP = frozenset(
-    ["a", "an", "the", "of", "to", "in", "on", "at", "for", "and", "or", "but", "is", "are", "was", "were", "be", "been", "being", "it", "its", "this", "that", "these", "those", "with", "as", "by", "from", "into", "than", "then", "so", "such", "can", "could", "should", "would", "will", "may", "might", "do", "does", "did", "not", "no", "yes", "i", "you", "he", "she", "we", "they", "them", "his", "her", "their", "our", "your", "what", "which", "who", "how", "why", "when", "where"])
+_STOP = frozenset([
+    "a", "an", "the", "of", "to", "in", "on", "at", "for", "and", "or", "but", "is", "are",
+    "was", "were", "be", "been", "being", "it", "its", "this", "that", "these", "those", "with",
+    "as", "by", "from", "into", "than", "then", "so", "such", "can", "could", "should",
+    "would", "will", "may", "might", "do", "does", "did", "not", "no", "yes", "i", "you", "he",
+    "she", "we", "they", "them", "his", "her", "their", "our", "your", "what", "which", "who",
+    "how", "why", "when", "where",
+])
 _WORD = re.compile(r"[a-z0-9]+(?:\.[0-9]+)?")
 
 
