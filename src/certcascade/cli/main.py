@@ -372,10 +372,11 @@ def evaluate_n2_cmd(resplits: int = 20, config_dir: str | None = None) -> None:
     """X-N2: strong-only vs pinned vs threshold-only vs N2 hysteresis on sessions."""
     from pathlib import Path
 
+    from certcascade.calibration.n1 import attach_verdicts
     from certcascade.estimator import DifficultyEstimator
     from certcascade.estimator.features import Featurizer
     from certcascade.evalkit.calibrate_run import to_points
-    from certcascade.evalkit.matrix import executor_order, load_matrix
+    from certcascade.evalkit.matrix import executor_order, load_matrix, load_verifier_matrix
     from certcascade.evalkit.n2_eval import evaluate_n2, format_n2, history_tokens
     from certcascade.router.policy import CalibratedPolicy
     from certcascade.runtime import build_runtime
@@ -390,6 +391,9 @@ def evaluate_n2_cmd(resplits: int = 20, config_dir: str | None = None) -> None:
         items = {sp: load_matrix(rt.db, [sp], ex) for sp in ("train", "calibration",
                                                               "validation")}
         pts = {sp: to_points(est, it) for sp, it in items.items()}
+        vm = load_verifier_matrix(rt.db)
+        for v in pts.values():
+            attach_verdicts(v, vm)  # N1 verify-and-escalate is replayed inside each turn
         feat.save()
         rep = evaluate_n2(rt.cfg, pol, rt.pipeline.flags, pts["train"], pts["calibration"],
                           pts["validation"], history_tokens(sum(items.values(), [])), ex,
