@@ -1,0 +1,102 @@
+{
+  "gsm8k": {
+    "hashes": {
+      "audit": "9135a0b735fd13cb",
+      "calibration": "c257bb3d0c444d85",
+      "test": "f4e386062770c139",
+      "train": "286d9a462e077710",
+      "validation": "3ca539f6ca1415ec"
+    },
+    "license": "MIT (HF card)",
+    "n": 1319,
+    "seed": 20261002,
+    "sizes": {
+      "audit": 132,
+      "calibration": 329,
+      "test": 264,
+      "train": 462,
+      "validation": 132
+    },
+    "source": "openai/gsm8k"
+  },
+  "humanevalplus": {
+    "hashes": {
+      "audit": "8ad55926ccd7adf9",
+      "calibration": "9f3d9a1179540445",
+      "test": "00426077c94c46d5",
+      "train": "1c320d00996cade0",
+      "validation": "24000f5b3294cec1"
+    },
+    "license": "Apache-2.0 (HF card)",
+    "n": 164,
+    "seed": 20261002,
+    "sizes": {
+      "audit": 17,
+      "calibration": 41,
+      "test": 33,
+      "train": 57,
+      "validation": 16
+    },
+    "source": "evalplus/humanevalplus"
+  },
+  "math500": {
+    "hashes": {
+      "audit": "57cf698126e6f012",
+      "calibration": "7d7568fa48c7a85b",
+      "test": "1ec70bd8fdb3d31f",
+      "train": "80143ec47c45ba64",
+      "validation": "936a05f00692b28d"
+    },
+    "license": "card has no license field; source MATH (Hendrycks et al.) is MIT - verify",
+    "n": 500,
+    "seed": 20261002,
+    "sizes": {
+      "audit": 49,
+      "calibration": 127,
+      "test": 101,
+      "train": 175,
+      "validation": 48
+    },
+    "source": "HuggingFaceH4/MATH-500"
+  },
+  "mbppplus": {
+    "hashes": {
+      "audit": "9e5cf88c6868b9a5",
+      "calibration": "85553a9efbea5a91",
+      "test": "28e7108891fb9f4d",
+      "train": "c2c55e9b856caa78",
+      "validation": "e9599e5d26340af1"
+    },
+    "license": "Apache-2.0 (HF card)",
+    "n": 378,
+    "seed": 20261002,
+    "sizes": {
+      "audit": 38,
+      "calibration": 95,
+      "test": 76,
+      "train": 132,
+      "validation": 37
+    },
+    "source": "evalplus/mbppplus"
+  },
+  "mmlu_pro": {
+    "hashes": {
+      "audit": "6e5c731cd382fbb0",
+      "calibration": "d3e636cf369e64c5",
+      "test": "a519b640df61b164",
+      "train": "6a26ad410df6b539",
+      "validation": "e7d2b11a76613b2a"
+    },
+    "license": "MIT (HF card)",
+    "n": 1400,
+    "seed": 20261002,
+    "sizes": {
+      "audit": 140,
+      "calibration": 350,
+      "test": 280,
+      "train": 490,
+      "validation": 140
+    },
+    "source": "TIGER-Lab/MMLU-Pro"
+  }
+}

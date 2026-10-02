@@ -34,3 +34,6 @@ Thumbs.db
 .idea/
 # autosync
 .autosync.log
+
+# datasets (re-pullable; splits + lock are committed)
+data/raw/
