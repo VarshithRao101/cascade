@@ -1,6 +1,8 @@
 # 13 — Roadmap
 
-**Current position: planning complete (2026-10-02). Next: P0, waiting for the owner's go-ahead.**
+**Current position: P0 COMPLETE (2026-10-02). Next: P1, waiting for the owner's "next".**
+
+Workflow (D-022): parts → test each part → end-of-phase check → wait for "next".
 
 Two tracks run in parallel:
 - the **research track** (P0–P9);
@@ -57,3 +59,21 @@ flowchart LR
 11. `eval/runners/run_smoke.py`: 20 mixed mock queries, then an itemized cost/latency table.
 12. Tests: unit (config, ledger, registry, mock), integration (endpoint round-trip with an OpenAI SDK client).
 **Done criterion:** one command runs the smoke suite and writes a reconciled ledger; pytest is green; the endpoint works from the OpenAI SDK.
+
+## P0 completion record (2026-10-02)
+| Part | Delivered | Tests |
+|---|---|---|
+| 0.1 | git (private remote), `.gitignore`/`.gitattributes`, venv 3.13, `pyproject.toml`, autosync script (privacy + secret guards) | manual: privacy=private, secret patterns blocked, push OK |
+| 0.2 | `config/` schemas + loader + 5 templates (mock tiers T1–T3, MOCK prices, policy with all ablation flags, verifiers + pairing) | 9 |
+| 0.3 | `core/` types, interfaces, errors, ids, flags | 6 |
+| 0.4 | Mock executor (skill/difficulty, truncation, version fingerprint) + mock verifier (known β, φ) | 6 |
+| 0.5 | SQLite schema v1 (all tables from docs/07), ledger (SQLite + JSONL + reconcile), pricer, report | 4 |
+| 0.6 | Certificate registry skeleton: lookup/upsert/list, dependency revocation, history, change events | 5 |
+| 0.7 | Pipeline S0–S11 for Setup A with trace events, shared pre-prompt, truncation guard; runtime builder | 4 |
+| 0.8 | FastAPI OpenAI-compatible API (+stream, models, health, trace, SSE replay, ledger summary, certificates), local token auth; CLI init/ask/eval/report/serve/doctor | 5 |
+| 0.9 | Smoke suite (20 mixed queries) + report.md; `python -m eval.runners.run_smoke` | 3 |
+
+End-of-phase check (MEASURED, mock executors and MOCK prices, so this checks plumbing, not models):
+- `pytest`: 42 passed. `ruff`: clean.
+- `cascade eval --suite smoke`: 20 queries, 41 ledger rows, SQLite == JSONL, $1.5821 per 1k queries (MOCK prices), 1 truncation recovered by the guard.
+- A real `cascade serve` was called by the OpenAI Python SDK (normal + streaming): correct answers, `cascade` extension present, ledger counted 2 queries.

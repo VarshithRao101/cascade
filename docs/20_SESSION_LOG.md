@@ -43,3 +43,26 @@ Environment found: Windows 11, Python 3.13.13, RTX 3050 Laptop 4 GB, no Docker, 
 **Decisions:** D-001 … D-018 ([15](15_DECISIONS.md)).
 **Open:** Q1–Q18 ([19](19_OPEN_QUESTIONS.md)). P0 is blocked on Q1–Q3.
 **Next:** the owner reviews the docs, answers Q1–Q3, and approves P0. Then build P0 exactly per [13](13_ROADMAP.md).
+
+## Session 1 (continued) — 2026-10-02 — Phase P0 build
+
+**Owner input:**
+- Repo: github.com/VarshithRao101/cascade (verified PRIVATE).
+- Choices delegated ("your wish").
+- Work phase by phase in parts; test each part; run an end-of-phase check; wait for "next".
+- Auto-push every change with a script.
+- Full authorization to pull repositories (MCPs available on request).
+- After P0, list the repos needed.
+
+**Decisions:**
+- D-019: name `certcascade`.
+- D-020: Python 3.13 venv, because the 3.12 install on the laptop is broken.
+- D-021: autosync pushes only while the repo is private.
+- D-022: phase workflow.
+
+**Built:** P0 parts 0.1–0.9 (see [13](13_ROADMAP.md) "P0 completion record"). 42 tests passing; smoke suite and real server verified.
+
+**Next:** wait for "next" → P1 (real baselines + labels). P1 needs from the owner:
+- the aggregator base URL;
+- its model list and prices;
+- the API key, entered via env/keyring (never in chat).

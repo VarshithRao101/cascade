@@ -22,7 +22,14 @@ The details are in [docs/03_NOVELTY.md](docs/03_NOVELTY.md).
 
 ## Current status
 - 2026-10-02: novelty search done; N1–N5 approved; all planning docs written.
-- **No code exists yet.** The next step is Phase P0 (scaffold), which waits for the user's go-ahead. See [docs/13_ROADMAP.md](docs/13_ROADMAP.md).
+- 2026-10-02: **Phase P0 COMPLETE** (42 tests pass, smoke suite + real server verified). Waiting for the owner's "next" before starting P1.
+- Workflow (D-022): split each phase into parts, test each part, run an end-of-phase check, then **stop and wait for "next"**.
+- Every change auto-pushes to the private repo via `scripts/autosync.py` (start: `scripts/start-autosync.ps1`). It only pushes while the repo is private.
+
+## How to run
+- venv: `.venv` (Python 3.13). Install: `.venv/Scripts/python -m pip install -e ".[dev]"`
+- Tests: `.venv/Scripts/python -m pytest`. Lint: `.venv/Scripts/ruff check src tests eval`
+- Smoke: `.venv/Scripts/cascade eval --suite smoke`. Server: `.venv/Scripts/cascade serve` (port 8787)
 
 ## Hard rules (never break)
 - Never claim savings, accuracy, novelty, or energy without measuring them. Label estimates. Report negative results.
@@ -37,7 +44,7 @@ The details are in [docs/03_NOVELTY.md](docs/03_NOVELTY.md).
 - When a decision changes, update [docs/15_DECISIONS.md](docs/15_DECISIONS.md) and the affected docs in the same step.
 
 ## Environment
-- Dev laptop: Windows 11, system Python 3.13.13 (the plan is a 3.11 or 3.12 venv), NVIDIA RTX 3050 Laptop with 4 GB, no Docker, not yet a git repo.
+- Dev laptop: Windows 11, Microsoft Store Python 3.13.13 (`.venv`), NVIDIA RTX 3050 Laptop with 4 GB, no Docker. Git remote: private github.com/VarshithRao101/cascade (no `gh` CLI; git auth via credential manager works).
 - Lab GPU: specs not yet known ([docs/19_OPEN_QUESTIONS.md](docs/19_OPEN_QUESTIONS.md)).
 - API access: a third-party aggregator key with many models. The user will provide it after the build.
 
