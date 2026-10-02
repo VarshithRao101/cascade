@@ -246,6 +246,34 @@ def evaluate_d(resplits: int = 20, config_dir: str | None = None) -> None:
         rt.close()
 
 
+@app.command(name="evaluate-length")
+def evaluate_length_cmd(resplits: int = 20, config_dir: str | None = None) -> None:
+    """N4: output tokens and accuracy per length class + validity re-splits."""
+    from pathlib import Path
+
+    from certcascade.estimator import DifficultyEstimator
+    from certcascade.estimator.features import Featurizer
+    from certcascade.evalkit.length_eval import evaluate_length, format_length_report
+    from certcascade.router.policy import CalibratedPolicy
+    from certcascade.runtime import build_runtime
+
+    rt = build_runtime(config_dir)
+    try:
+        art = Path(rt.cfg.settings.artifacts_dir)
+        feat = Featurizer(art / "embeddings_cache.npz")
+        est = DifficultyEstimator.load(art / "estimator.joblib", feat)
+        pol = CalibratedPolicy.load(art / "policy.json")
+        rep = evaluate_length(rt, est, pol, resplits)
+        feat.save()
+        text = format_length_report(rep, rt.cfg.policy.length_epsilon)
+        out = Path(rt.cfg.settings.runs_dir) / "length_report.md"
+        out.write_text(text + "\n", encoding="utf-8")
+        typer.echo(text)
+        typer.echo(f"saved: {out}")
+    finally:
+        rt.close()
+
+
 @app.command()
 def report(run_id: str, config_dir: str | None = None) -> None:
     """Print the itemized summary of a past run."""
