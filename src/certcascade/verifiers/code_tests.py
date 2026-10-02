@@ -10,6 +10,7 @@ Known blind spot: visible examples are few, so wrong-but-plausible code often pa
 from __future__ import annotations
 
 import ast
+import builtins
 import re
 import time
 
@@ -25,12 +26,23 @@ _ARROW = re.compile(r"^(?P<call>\w+\(.*\))\s*(?:=>|->|➞|==|→|should return|r
                     r"(?P<want>.+?)\s*$")
 
 
-def _valid(stmt: str) -> bool:
+_BUILTINS = set(dir(builtins)) | {"math"}
+
+
+def _valid(stmt: str, names: set[str]) -> bool:
+    """Parses, and uses no free names except builtins and called functions (examples
+    like `fib4(n) == fib4(n-1) + ...` or JSON-style `true` are informal, not tests)."""
     try:
-        ast.parse(stmt)
-        return True
+        tree = ast.parse(stmt)
     except SyntaxError:
         return False
+    loads = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)
+             and isinstance(n.ctx, ast.Load)}
+    stores = {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)
+              and isinstance(n.ctx, ast.Store)}
+    called = {n.func.id for n in ast.walk(tree) if isinstance(n, ast.Call)
+              and isinstance(n.func, ast.Name)}
+    return not (loads - stores - names - called - _BUILTINS)
 
 
 def visible_checks(question: str) -> list[str]:
@@ -54,7 +66,7 @@ def visible_checks(question: str) -> list[str]:
         elif (m := _ARROW.match(s)) and m.group("call").split("(")[0] in names:
             want = m.group("want").rstrip(".,;").split("=")[-1].strip()
             stmt = f"assert ({m.group('call')}) == ({want}), {m.group('call')!r}"
-        if stmt and _valid(stmt):
+        if stmt and _valid(stmt, names):
             checks.append(stmt)
     return checks
 
