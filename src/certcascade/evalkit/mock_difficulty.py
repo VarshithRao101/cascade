@@ -30,3 +30,19 @@ def latent_difficulty(item: Item) -> float:
     digits = min(1.0, 0.05 * sum(ch.isdigit() for ch in q))
     noise = random.Random(int(sha("difficulty|" + item.id), 16)).gauss(0.0, NOISE_SD)
     return max(0.0, min(10.0, base + length + digits + noise))
+
+
+def needed_length(item: Item) -> int:
+    """SYNTHETIC index (0..3 = L0..L3) of the shortest class that can hold a complete answer:
+    code needs structure, harder MATH needs steps, multiple choice needs one line; plus noise."""
+    if item.grading == "code_tests":
+        base = 2
+    elif item.dataset == "math500":
+        base = 2 if int(item.meta.get("level", 3)) >= 4 else 1
+    elif item.grading == "mc":
+        base = 0 if len(item.question) < 600 else 1
+    else:
+        base = 1
+    r = random.Random(int(sha("length|" + item.id), 16)).random()
+    shift = -1 if r < 0.15 else (1 if r > 0.85 else 0)
+    return max(0, min(3, base + shift))

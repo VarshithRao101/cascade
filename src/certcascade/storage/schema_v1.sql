@@ -73,3 +73,9 @@ CREATE TABLE IF NOT EXISTS labels (
   rounds INT, run_id TEXT, ts TEXT,
   PRIMARY KEY (item_id, executor_id, prompt_hash, sample));
 CREATE INDEX IF NOT EXISTS ix_labels_exec ON labels(executor_id, dataset, split);
+
+-- Length labels (P3, N4): each executor's graded answer at each length class.
+CREATE TABLE IF NOT EXISTS length_labels (
+  item_id TEXT, dataset TEXT, split TEXT, executor_id TEXT, length_class TEXT,
+  prompt_hash TEXT, correct INT, tokens_out INT, cost_usd REAL, run_id TEXT, ts TEXT,
+  PRIMARY KEY (item_id, executor_id, length_class, prompt_hash));

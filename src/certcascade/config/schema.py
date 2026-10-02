@@ -126,6 +126,8 @@ class PolicyConfig(_Strict):
     guarantee: Literal["G-rel", "G-abs"] = "G-rel"
     max_escalations: int = Field(2, ge=0, le=5)
     strong_tier: Literal["T1", "T2", "T3"] = "T3"
+    length_epsilon: float = Field(0.05, gt=0.0, lt=1.0)  # N4 ε_len (excess omission vs L3)
+    length_delta: float = Field(0.10, gt=0.0, lt=1.0)
     profiles: dict[str, ProfileConfig]
     flags: dict[str, bool] = Field(default_factory=dict)  # ablation flags, docs/05
 

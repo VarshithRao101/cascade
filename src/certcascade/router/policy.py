@@ -51,6 +51,13 @@ class CalibratedPolicy:
     estimator_version: str
     calibration_hash: str = ""
     meta: dict = field(default_factory=dict)
+    length: dict = field(default_factory=dict)  # family -> LengthPolicy fields (N4, P3)
+
+    def length_policy(self, task_type: str):
+        from certcascade.calibration.length_fit import LengthPolicy
+
+        d = self.length.get(task_type)
+        return LengthPolicy(**d) if d else None
 
     def for_task(self, task_type: str) -> TaskPolicy | None:
         p = self.tasks.get(task_type)
@@ -65,12 +72,13 @@ class CalibratedPolicy:
     def to_dict(self) -> dict:
         return {"tasks": {k: asdict(v) for k, v in self.tasks.items()},
                 "estimator_version": self.estimator_version,
-                "calibration_hash": self.calibration_hash, "meta": self.meta}
+                "calibration_hash": self.calibration_hash, "meta": self.meta,
+                "length": self.length}
 
     @classmethod
     def from_dict(cls, d: dict) -> CalibratedPolicy:
         return cls({k: TaskPolicy(**v) for k, v in d["tasks"].items()}, d["estimator_version"],
-                   d.get("calibration_hash", ""), d.get("meta", {}))
+                   d.get("calibration_hash", ""), d.get("meta", {}), d.get("length", {}))
 
     def save(self, path) -> None:
         from pathlib import Path

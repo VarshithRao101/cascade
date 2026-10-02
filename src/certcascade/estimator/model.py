@@ -28,8 +28,9 @@ SEED = 20261002
 _SEVERE = re.compile(
     r"(?i)\b(diagnos|dosage|symptom|prescri|lawsuit|legal advice|contract|invest|stock|"
     r"tax|password|exploit|malware|vulnerab|suicid|overdose)\w*")
+# Fallback length class when no length head is trained (heuristic; N4 replaces it).
 LENGTH_BY_TASK = {"math": "L1", "code": "L2", "factual": "L0", "reasoning": "L1",
-                  "chat": "L1", "other": "L1"}  # heuristic until N4 (P3)
+                  "chat": "L1", "other": "L1"}
 VERIFIABLE = {"math", "code", "factual"}
 
 
@@ -60,6 +61,7 @@ class DifficultyEstimator:
         self.k: int = 3
         self.version = "untrained"
         self.resid_scale = 1.0
+        self.length_clf = None  # N4: predicts the needed length class (P3)
 
     # ------------------------------------------------------------------ fit
     def fit(self, texts: list[str], targets: list[int], tasks: list[str], k: int) -> TrainReport:
@@ -87,6 +89,16 @@ class DifficultyEstimator:
         hist = {int(v): int((y == v).sum()) for v in np.unique(y)}
         return TrainReport(len(texts), [], self.task_types, self.version, time.time() - t0, hist)
 
+    def fit_length(self, texts: list[str], needed: list[str]) -> dict[str, int]:
+        """Train the length head on `needed` = shortest class whose answer was correct."""
+        from sklearn.linear_model import LogisticRegression
+
+        x = self.featurizer.transform(texts)
+        if len(set(needed)) > 1:
+            self.length_clf = LogisticRegression(max_iter=2000).fit(x, needed)
+        self.version = self.version + "+len"
+        return {c: needed.count(c) for c in sorted(set(needed))}
+
     # -------------------------------------------------------------- predict
     def predict_many(self, texts: list[str]) -> list[Estimate]:
         x = self.featurizer.transform(texts)
@@ -95,15 +107,18 @@ class DifficultyEstimator:
         scale = 10.0 / self.k
         tasks = (self.task_clf.predict(x) if self.task_clf is not None
                  else [self.task_types[0] if self.task_types else "other"] * len(texts))
+        lengths = (list(self.length_clf.predict(x)) if self.length_clf is not None
+                   else [None] * len(texts))
         out = []
-        for text, m, s, task in zip(texts, mean, spread, tasks, strict=True):
+        for text, m, s, task, lc in zip(texts, mean, spread, tasks, lengths, strict=True):
             task = str(task)
             out.append(Estimate(
                 score=float(np.clip(m * scale, 0.0, 10.0)),
                 uncertainty=float(min(10.0, max(0.0, s * scale))),
                 task_type=task if task in LENGTH_BY_TASK else "other",
                 verifiable=task in VERIFIABLE,
-                length_class=LENGTH_BY_TASK.get(task, "L1"),  # type: ignore[arg-type]
+                length_class=(str(lc) if lc  # type: ignore[arg-type]
+                              else LENGTH_BY_TASK.get(task, "L1")),
                 severity=0.8 if _SEVERE.search(text) else 0.1,
                 estimator_version=self.version,
             ))
@@ -117,6 +132,7 @@ class DifficultyEstimator:
         Path(path).parent.mkdir(parents=True, exist_ok=True)
         joblib.dump({"regs": self.regs, "task_clf": self.task_clf, "task_types": self.task_types,
                      "k": self.k, "version": self.version, "resid_scale": self.resid_scale,
+                     "length_clf": self.length_clf,
                      "embed_model": EMBED_MODEL}, path)
 
     @classmethod
@@ -125,4 +141,5 @@ class DifficultyEstimator:
         est = cls(featurizer)
         est.regs, est.task_clf, est.task_types = d["regs"], d["task_clf"], d["task_types"]
         est.k, est.version, est.resid_scale = d["k"], d["version"], d["resid_scale"]
+        est.length_clf = d.get("length_clf")
         return est
