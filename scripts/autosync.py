@@ -5,6 +5,7 @@ Safety checks before every push:
   1. The GitHub repo must be PRIVATE (an anonymous API call returns 404). If it is
      public, nothing is pushed: public disclosure can destroy patent novelty (docs/17).
   2. No staged path may look like a secret (.env, keys, certificates).
+  3. No added line may look like a credential value (any file, including .env.example).
 Usage:
   python scripts/autosync.py            # loop forever (default every 15 s)
   python scripts/autosync.py --once     # single sync, then exit
@@ -31,6 +32,15 @@ SECRET_PATTERNS = [
     r"(^|/)secrets?/",
     r"id_(rsa|ed25519)",
 ]
+
+# A NAME containing key/token/secret/password, assigned a 16+ character value that mixes
+# letters and digits. Env-var NAMES such as `api_key_env: CASCADE_AGGREGATOR_KEY` contain
+# no digits, so they never match. Plus the common "sk-" key prefix anywhere.
+SECRET_CONTENT = re.compile(
+    r"(?i)\b[A-Z0-9_]*(?:key|token|secret|passw(?:or)?d)[A-Z0-9_]*\s*[=:]\s*['\"]?"
+    r"(?=[^\s'\"]*\d)(?=[^\s'\"]*[A-Za-z])[A-Za-z0-9_\-./+]{16,}"
+    r"|\bsk-[A-Za-z0-9_\-]{20,}"
+)
 
 
 def log(msg: str) -> None:
@@ -63,32 +73,23 @@ def changed_paths() -> list[str]:
     return [line[3:].strip().strip('"') for line in out if line.strip()]
 
 
-# Added lines that look like credentials (assigned key/token/secret values, common key
-# prefixes). Blocks the commit for ANY file, including .env.example.
-SECRET_CONTENT = re.compile(
-    # NAME containing key/token/secret/password = a 16+ char value mixing letters and digits
-    # (so env-var NAMES such as `api_key_env: CASCADE_AGGREGATOR_KEY` never match)
-    r"(?i)[A-Z0-9_]*(?:key|token|secret|passw(?:or)?d)[A-Z0-9_]*\s*[=:]\s*['\"]?"
-    r"(?=[^\s'\"]*\d)(?=[^\s'\"]*[A-Za-z])[A-Za-z0-9_\-./+]{16,}"
-    # common key prefixes anywhere
-    r"|sk-[A-Za-z0-9_\-]{20,}"
-)
-
-
-def staged_secret_hits() -> list[str]:
-    diff = git("diff", "--cached", "-U0", "--no-color").stdout
-    hits, current = [], ""
-    for line in diff.splitlines():
-        if line.startswith("+++ b/"):
-            current = line[6:]
-        elif line.startswith("+") and not line.startswith("+++") and SECRET_CONTENT.search(line):
-            hits.append(current)
-    return sorted(set(hits))
-
-
 def looks_secret(path: str) -> bool:
     p = path.replace("\\", "/")
     return any(re.search(pat, p) for pat in SECRET_PATTERNS)
+
+
+def staged_secret_hits() -> list[str]:
+    """Files whose ADDED lines look like credential values (values are never logged)."""
+    diff = git("diff", "--cached", "-U0", "--no-color").stdout
+    hits: list[str] = []
+    current = ""
+    for line in diff.splitlines():
+        if line.startswith("+++ b/"):
+            current = line[6:]
+        elif (line.startswith("+") and not line.startswith("+++")
+              and SECRET_CONTENT.search(line)):
+            hits.append(current)
+    return sorted(set(hits))
 
 
 def sync_once() -> None:

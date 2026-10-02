@@ -275,6 +275,56 @@ def evaluate_length_cmd(resplits: int = 20, config_dir: str | None = None) -> No
 
 
 @app.command()
+def provider(name: str = "motapis", list_models: bool = typer.Option(True, "--list/--no-list"),
+             ping: str | None = typer.Option(None, help="model id: send one tiny test message"),
+             config_dir: str | None = None) -> None:
+    """Check a configured provider: list its models (names only) and optionally ping one.
+    The key is read from its env var / gitignored .env and is never printed."""
+    import os
+    import time
+
+    import httpx
+
+    from certcascade.config.dotenv import load_dotenv
+
+    load_dotenv(".env")
+    cfg = load_config(config_dir)
+    p = cfg.models.providers.get(name)
+    if p is None or p.kind != "openai_compatible":
+        raise typer.BadParameter(f"'{name}' is not an openai_compatible provider in models.yaml")
+    key = os.environ.get(p.api_key_env or "")
+    if not key:
+        typer.echo(f"{p.api_key_env} is not set. Put it in a gitignored .env file "
+                   f"({p.api_key_env}=...) or run: setx {p.api_key_env} \"<key>\"", err=True)
+        raise typer.Exit(2)
+    headers = {"Authorization": f"Bearer {key}"}
+    with httpx.Client(base_url=p.base_url, headers=headers, timeout=30) as c:
+        if list_models:
+            r = c.get("/models")
+            if r.status_code != 200:
+                typer.echo(f"GET /models -> HTTP {r.status_code}: {r.text[:200]}", err=True)
+                raise typer.Exit(1)
+            data = r.json().get("data", [])
+            typer.echo(f"{len(data)} models at {p.base_url}:")
+            for m in sorted(data, key=lambda m: str(m.get("id"))):
+                extra = {k: m[k] for k in ("owned_by", "context_length", "pricing") if k in m}
+                typer.echo(f"  {m.get('id')}  {extra if extra else ''}")
+        if ping:
+            t0 = time.perf_counter()
+            r = c.post("/chat/completions", json={
+                "model": ping, "max_tokens": 8, "temperature": 0,
+                "messages": [{"role": "user", "content": "Reply with the single word: ok"}]})
+            ms = (time.perf_counter() - t0) * 1000
+            if r.status_code != 200:
+                typer.echo(f"ping {ping} -> HTTP {r.status_code}: {r.text[:200]}", err=True)
+                raise typer.Exit(1)
+            d = r.json()
+            reply = d["choices"][0]["message"]["content"]
+            typer.echo(f"ping {ping}: {ms:.0f} ms, reply={reply!r}, "
+                       f"usage={d.get('usage')}, reported model={d.get('model')}")
+
+
+@app.command()
 def report(run_id: str, config_dir: str | None = None) -> None:
     """Print the itemized summary of a past run."""
     from certcascade.ledger.report import format_summary, run_summary

@@ -3,6 +3,11 @@
 providers:
   mock:
     kind: mock
+  # Owner's aggregator (OpenAI-compatible). Key comes from the env var or a gitignored .env.
+  motapis:
+    kind: openai_compatible
+    base_url: https://motapis.com/v1
+    api_key_env: CASCADE_AGGREGATOR_KEY
 tiers:
   T1:
     submodels:
@@ -16,6 +21,7 @@ tiers:
     submodels:
       - {id: mock-strong, provider: mock, model: mock-strong-v1, ctx: 128000, family: mock-c,
          mock: {skill: 0.97, difficulty_slope: 0.015, latency_ms: 300, out_tokens: 90, truncate_rate: 0.1}}
-# Example for P1 (commented out):
-#  aggregator: {kind: openai_compatible, base_url: "<from owner>", api_key_env: CASCADE_AGGREGATOR_KEY}
-#  ollama:     {kind: ollama, base_url: "http://127.0.0.1:11434"}
+# Real tiers: once `cascade provider --list` shows the available models, replace the mock
+# submodels with e.g. {id: t2a, provider: motapis, model: "<model name>", ctx: ..., family: ...}
+# and add their prices to prices.yaml. Local tier example:
+#  ollama: {kind: ollama, base_url: "http://127.0.0.1:11434"}
