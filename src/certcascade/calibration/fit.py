@@ -26,6 +26,7 @@ from certcascade.core.ids import sha
 from certcascade.router.policy import CalibratedPolicy, TaskPolicy
 
 GRID_STEP = 0.25
+ORDER_BY = "cost"  # fixed-sequence order: "cost" (P2 default) or "risk" (see D-041)
 
 
 @dataclass
@@ -158,7 +159,12 @@ def calibrate_family(train: Sequence[CalPoint], cal: Sequence[CalPoint], executo
     # a candidate then costs one routing pass (same numbers as evaluate_policy).
     tr_eval, cal_eval = _fast_evaluator(train, mk, executors), _fast_evaluator(cal, mk, executors)
     # Conservative -> permissive, ordered on TRAIN only (never on calibration data).
-    order = sorted(cands, key=lambda c: (-tr_eval(c)[1], c))
+    if ORDER_BY == "risk":
+        # Estimated risk on TRAIN ascending (ties: more expensive first). Still independent
+        # of the calibration data, so the fixed-sequence FWER guarantee is unchanged.
+        order = sorted(cands, key=lambda c: (tr_eval(c)[0], -tr_eval(c)[1], c))
+    else:
+        order = sorted(cands, key=lambda c: (-tr_eval(c)[1], c))
     n = len(cal)
     cache: dict[tuple, tuple[int, float]] = {}
 
