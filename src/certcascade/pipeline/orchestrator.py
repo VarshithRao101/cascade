@@ -12,6 +12,7 @@ import json
 import time
 
 from certcascade.certificate.registry import SqliteCellRegistry
+from certcascade.concise.length_policy import MAX_TOKENS
 from certcascade.concise.style import system_prompt
 from certcascade.config.loader import config_hash
 from certcascade.config.schema import CascadeConfig
@@ -143,6 +144,15 @@ class Pipeline:
             tier, sm = self.cfg.models.submodel(ex_id)
             decision = RouteDecision(cell=key, cell_state=cell.state, tier=tier, reason=why,
                                      margin_bump=bumped, failsafe=failsafe)
+            # N4: certified length class (decided before generation; shapes the prompt).
+            lp = policy.length_policy(task_type) if self.flags.on("n4.risk_length") else None
+            if req.overrides.detailed:
+                length_class, length_why = "L3", "user asked for detail"
+            elif lp is not None and lp.certified:
+                length_class = lp.deliver(est.length_class)
+                length_why = f"predicted {est.length_class}, offset {lp.offset:+d} (certified)"
+            else:
+                length_class, length_why = None, "no certified length policy: default prompt"
         else:
             for st, why in (("S2", "estimator (setup A)"), ("S3b", "break-even (P5)"),
                             ("S4", "session (P5)")):
@@ -156,21 +166,30 @@ class Pipeline:
             cell = self.registry.lookup(key)
             decision = RouteDecision(cell=key, cell_state=cell.state, tier=tier,
                                      reason="setup A: strong-only")
+            length_class = "L3" if req.overrides.detailed else None
+            length_why = "setup A: default prompt"
         tr.event(q, "route.decision", "S5", **decision.model_dump(mode="json"))
         tr.event(q, "cell.state", "S5", cell_id=key.cell_id, state=cell.state)
 
-        # S6 execute (+ truncation guard).
-        messages = [Message(role="system", content=system_prompt(req.overrides.detailed)),
+        # S6 execute (+ truncation guard). The length class sets the style instruction and
+        # the per-round max_tokens cap; the guard continues anything that hits the cap.
+        messages = [Message(role="system",
+                            content=system_prompt(req.overrides.detailed, length_class)),
                     *req.messages]
-        task = ExecTask(query_id=q, messages=messages, meta=dict(req.meta))
+        meta = dict(req.meta)
+        if length_class:
+            meta["length_class"] = length_class
+        task = ExecTask(query_id=q, messages=messages, meta=meta,
+                        max_tokens=MAX_TOKENS[length_class] if length_class else 1024)
         result, gen_rows = self._execute_with_guard(rid, req, sm.id, sm.model, task, key)
         rows += gen_rows
 
-        # S7-S10: verification (P4), workspace (P5), length policy (P3) not yet active.
+        # S7-S9: verification (P4) and workspace (P5) not yet active.
         tr.event(q, "stage.skip", "S7", reason="verifiers arrive in P4")
         tr.event(q, "stage.skip", "S8", reason="workspace (P5)")
         tr.event(q, "stage.end", "S9", accepted=True, reason=f"setup {setup}: no verifier yet")
-        tr.event(q, "concise.final", "S10", length_class=None, note="length policy (P3)")
+        tr.event(q, "concise.final", "S10", length_class=length_class, reason=length_why,
+                 tokens_out=result.tokens_out, truncated=result.finish_reason == "length")
 
         # S11 ledger.
         self.ledger.write(rows)
