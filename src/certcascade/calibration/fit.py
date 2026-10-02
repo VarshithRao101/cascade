@@ -1,9 +1,12 @@
 """Certified boundary calibration per task type (docs/08 §3–4; N3 base).
 
 For each task family (a task type, or a pool of small ones):
- 1. candidates = all non-decreasing cut-point vectors on a grid;
- 2. ORDER candidates by expected cost on the TRAIN split, most expensive first (conservative
-    -> permissive). The order never looks at calibration data, which keeps LTT valid;
+ 1. candidates = all non-decreasing cut-point vectors on a grid, each with and without
+    verify-and-escalate when a verifier pairing exists (N1, P4);
+ 2. ORDER candidates conservative -> permissive using the TRAIN split only: by estimated
+    risk ascending, ties most expensive first (D-041; P2 ordered by cost, which stops the
+    sequence early once verify and no-verify candidates are mixed). The order never looks
+    at calibration data, which keeps LTT valid;
  3. fixed-sequence test on the CALIBRATION split: H0 risk > ε, exact binomial p-value,
     level δ / (number of families) (Bonferroni);
  4. among certified candidates pick the cheapest on calibration (all certified candidates
@@ -26,7 +29,7 @@ from certcascade.core.ids import sha
 from certcascade.router.policy import CalibratedPolicy, TaskPolicy
 
 GRID_STEP = 0.25
-ORDER_BY = "cost"  # fixed-sequence order: "cost" (P2 default) or "risk" (see D-041)
+ORDER_BY = "risk"  # fixed-sequence order: "risk" (D-041, P4) or "cost" (P2 original)
 
 
 @dataclass
