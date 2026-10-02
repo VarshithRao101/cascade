@@ -132,6 +132,7 @@ class VerifierResult(BaseModel):
     latency_ms: float = 0.0
     evidence: dict[str, Any] = Field(default_factory=dict)
     audit_sampled: bool = False
+    applicable: bool = True  # False: the check had nothing to test (gated as a fail)
 
 
 class CostRow(BaseModel):
