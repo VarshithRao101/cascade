@@ -27,7 +27,7 @@ cascade = "certcascade.cli.main:app"
 where = ["src"]
 
 [tool.setuptools.package-data]
-certcascade = ["config/templates/*.yaml"]
+certcascade = ["config/templates/*.yaml", "storage/*.sql", "server/static/*", "server/static/assets/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

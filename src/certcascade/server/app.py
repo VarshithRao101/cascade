@@ -12,10 +12,12 @@ import json
 import os
 import time
 from collections.abc import Iterator
+from pathlib import Path
 from typing import Literal
 
 from fastapi import Depends, FastAPI, Header, HTTPException
 from fastapi.responses import StreamingResponse
+from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from certcascade import __version__
@@ -110,8 +112,11 @@ def create_app(rt: Runtime) -> FastAPI:
 
     @app.get("/cascade/v1/health")
     def health() -> dict:
+        kinds = {sm.id: rt.cfg.models.providers[sm.provider].kind
+                 for _, sm in rt.cfg.models.all_submodels()}
         return {"status": "ok", "version": __version__, "run_id": rt.pipeline.run_id,
-                "executors": {k: v.fingerprint() for k, v in rt.pipeline.executors.items()}}
+                "executors": {k: v.fingerprint() for k, v in rt.pipeline.executors.items()},
+                "executor_kinds": kinds}
 
     @app.get("/cascade/v1/trace/{trace_id}", dependencies=[Depends(auth)])
     def trace(trace_id: str) -> dict:
@@ -143,4 +148,8 @@ def create_app(rt: Runtime) -> FastAPI:
         cells = rt.pipeline.registry.list_cells()
         return {"cells": [c.model_dump() for c in cells]}
 
+    static = Path(__file__).parent / "static"
+    if rt.cfg.settings.ui_enabled and (static / "index.html").exists():
+        # Mounted last so API routes win; serves the built UI (docs/09 §2).
+        app.mount("/", StaticFiles(directory=static, html=True), name="ui")
     return app
