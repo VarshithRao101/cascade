@@ -26,6 +26,8 @@ The details are in [docs/03_NOVELTY.md](docs/03_NOVELTY.md).
 - 2026-10-02: **Phase P1 CODE-COMPLETE**.
 - 2026-10-02: **Phase P2 COMPLETE on mock labels**: estimator, certified calibration, Setup D-lite.
 - 2026-10-02: **Phase P3 COMPLETE on mock labels** (125 tests): length classes, truncation guard, completeness, N4 certified brevity. Real-model run waits for aggregator details + key; P4 waits for "next".
+- 2026-10-02: motapis provider connected (D-038…D-040); real labels wait for the owner's approval code (pilot `9887b389`, full `5313727b`).
+- 2026-10-02: **Phase P4 COMPLETE on mock labels + controlled simulation** (170 tests): real verifiers, blind-spot audits, N1 end-to-end certificate, verify-and-escalate pipeline, X-N1 evaluation. P5 waits for "next".
 - Workflow (D-022): split each phase into parts, test each part, run an end-of-phase check, then **stop and wait for "next"**.
 - Every change auto-pushes to the private repo via `scripts/autosync.py` (start: `scripts/start-autosync.ps1`). It only pushes while the repo is private.
 - **At the start of every session, check that the watcher is running** (a `pythonw` process with `autosync` in its command line) and restart it if not. It stops when the app session restarts (seen 2026-10-02).
@@ -35,7 +37,8 @@ The details are in [docs/03_NOVELTY.md](docs/03_NOVELTY.md).
 - Tests: `.venv/Scripts/python -m pytest`. Lint: `.venv/Scripts/ruff check src tests eval`
 - Smoke: `.venv/Scripts/cascade eval --suite smoke`. Server + UI: `.venv/Scripts/cascade serve` (http://127.0.0.1:8787)
 - Data: `cascade data status`. Labels: `cascade labels --dry-run`, then `--approve <code>`. Baselines: `cascade baselines`
-- Calibrate: `cascade calibrate` (routing + N4 length; writes `runs/artifacts/`). Evaluate: `cascade evaluate-d`, `cascade evaluate-length`. Length labels: `cascade labels-length`. Mock sandbox config: `runs/mockcheck/config` (setup D)
+- Verifiers (N1): `cascade verify-labels` (judge calls paid: `--dry-run`, then `--approve`), then `cascade calibrate` (also audits + pairing), `cascade audit-verifiers`, `cascade evaluate-n1`, `cascade simulate-n1`
+- Calibrate: `cascade calibrate` (routing + N1 verify/escalate + N4 length; writes `runs/artifacts/`). Evaluate: `cascade evaluate-d`, `cascade evaluate-length`. Length labels: `cascade labels-length`. Mock sandbox config: `runs/mockcheck/config` (setup D)
 - UI dev: `cd ui && npm run dev` (proxies to :8787); `npm run build` writes into `src/certcascade/server/static`
 
 ## Hard rules (never break)

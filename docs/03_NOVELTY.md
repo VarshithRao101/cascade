@@ -94,7 +94,9 @@ Overall project novelty: **about 6.5–7/10**. That is publishable at a solid ve
 - Naive verifier-gated cascade (darrshangovender-style) vs PriceCheck-style global leak vs N1.
 - Measure delivered error against ε, coverage at cheap tiers, and β heterogeneity across tiers.
 
-**Ablations:** `n1.tier_conditional=false` (global β), `n1.pairing=false` (fixed verifier).
+**Ablations:** `n1.tier_conditional=false` (global β), `n1.pairing=false` (fixed verifier), `n1.verify=false` (no verification online).
+
+**Status 2026-10-02 (P4, NOT research results):** mock world: naive cascade violates ε in 40/40 re-splits; global-beta and N1 both hold, global-beta cheaper (negative for N1 on cost). Controlled simulation: global-beta composition violates in 75% of seeds at full miss-error correlation, N1 in 0%. The real-data verdict on the kill criterion waits for real labels.
 
 **Kill criterion:** If β does not vary across tiers in our setting and the global-leak version matches N1, then N1 collapses into PriceCheck. We cite it and keep N1 only as an engineering component.
 

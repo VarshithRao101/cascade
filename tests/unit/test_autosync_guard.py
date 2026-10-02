@@ -25,6 +25,8 @@ FAKE2 = "Zx9yQ8wR7v" + "T6uS5pO4nM3"
     ("token budget is 16 tokens", False),
     ("max_tokens = 1024", False),
     ("prompt_hash=TEMPLATE_HASH", False),
+    # minified JS: the value has no digit; a digit later on the same line must not count
+    ("{tokensIn:e.result.usage.prompt_tokens,x:1234}", False),
 ])
 def test_secret_content_regex(line, blocked):
     assert bool(autosync.SECRET_CONTENT.search(line)) is blocked
@@ -35,8 +37,6 @@ def test_no_tracked_file_trips_the_guard():
                            text=True).stdout.split()
     hits = []
     for f in files:
-        if "static/assets" in f:
-            continue
         try:
             text = (ROOT / f).read_text(encoding="utf-8")
         except (UnicodeDecodeError, FileNotFoundError):

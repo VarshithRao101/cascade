@@ -1,6 +1,6 @@
 # 13 — Roadmap
 
-**Current position: P3 COMPLETE on mock labels (2026-10-02). Real-model numbers wait for the owner's aggregator details + key. P4 waits for "next".**
+**Current position: P4 COMPLETE on mock labels + controlled simulation (2026-10-02). The motapis provider is connected; real label collection waits for the owner's approval code (pilot `9887b389`, full `5313727b`). P5 waits for "next".**
 
 Workflow (D-022): parts → test each part → end-of-phase check → wait for "next".
 
@@ -144,3 +144,23 @@ End-of-phase check (MEASURED on MOCK labels; plumbing and statistics only):
 - Live UI: answers carry a certified length chip (e.g. L2 at 90 tokens, L3 at 198).
 
 Combined guarantee as implemented: excess error vs strong-L3 ≤ ε + ε_len with probability ≥ 1 − (δ + δ_len) (union bound).
+
+## P4 completion record (2026-10-02)
+| Part | Delivered | Tests |
+|---|---|---|
+| 4.1 | Real verifiers: visible-tests code verifier (doctests, arrow examples, asserts; isolated runner), SymPy arithmetic verifier, agreement verifier (second solve, answer comparison), LLM judge; `applicable` flag; mock verifier with tier-conditional, difficulty-correlated β; config validation | 19 |
+| 4.2 | Verifier labels on the label matrix (`cascade verify-labels`; judge calls paid -> dry run + approval code; agreement offline from the matrix); blind-spot audits β/φ with Clopper–Pearson per (family, executor, verifier, band) on the audit split -> `verifier_audits`; `cascade audit-verifiers` | 2 + 1 |
+| 4.3 | N1: pairing rule (D-043), verify-and-escalate candidates in the same fixed sequence, end-to-end certificate (D-042), cells carry the paired verifier + its fingerprint; risk-ordered LTT (D-041); 25x faster calibration (outcomes precomputed per entry executor) | 5 |
+| 4.4 | Pipeline S7: verify -> pass/accept or escalate (max 2, last jump to strongest); ledger rows `verifier` (S7) and `escalation`; trace `verify.result` / `escalate`; flag `n1.verify`; UI Verification panel; HTML shell served no-cache | 3 |
+| 4.5 | `cascade evaluate-n1` (A, D-lite, naive, global-beta, N1 + silent failures + re-split validity + β table); `cascade simulate-n1` (controlled correlation sweep) | 2 |
+
+End-of-phase check (MEASURED on MOCK labels and a SYNTHETIC simulation; statistics and plumbing only, not research results):
+- `pytest`: 170 passed. `ruff` clean. UI build clean. Live server (mock world, setup D): verify PASS -> accepted at mock-mid; FAIL -> escalated to mock-strong; cost terms router/estimator/generation/verifier/escalation.
+- Mock verifier labels: 24,040; audits: 64 cells. β rises with generator tier as designed (e.g. math/mock-check: small 0.07, mid 0.44, strong 0.40).
+- X-N1 on mock validation (ε=0.05): naive excess 7.0% (silent failures 8.0%; **40/40 re-splits significantly violate**); global-beta 2.9%, 0/40 significant, cost 0.33 of strong-only; **N1 2.1%, 0/40 significant, cost 0.58**; D-lite 3.2%, cost 0.90.
+- **Negative (mock):** in the mock world the composed global-beta selection also held and was cheaper than N1. N1's advantage there is validity by construction, not cost.
+- Controlled simulation (`simulate-n1`, 20 seeds, true risk on 20k test items): violations at ρ = 0 / 0.5 / 1.0 (miss-error correlation): global-beta 0% / 5% / **75%**; **N1 0% / 0% / 0%**; cost vs strong-only: global-beta 0.28, N1 0.35. This is the docs/08 checklist item: composition breaks under correlation, the end-to-end certificate does not.
+
+Carry forward:
+- Real verifier labels need real labels first (approval codes above). Judge labels are paid (dry run prints its own code).
+- Kill criterion (docs/03): decide on real data whether β varies by tier and whether global-beta matches N1.

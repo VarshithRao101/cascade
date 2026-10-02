@@ -57,6 +57,8 @@ Implication: these counts are **per cell**. Many cells mean many labels. That is
   This is used for (i) verifier pairing v*(e,b) = argmin_v cost(v) s.t. R_UCB ≤ ε, (ii) online delivered-error estimates, and (iii) N5 audit allocation.
 - **The certificate itself is end-to-end empirical** (§3 on the whole generator→verifier→accept pipeline). It does **not** assume verifier and generator errors are independent. This is the difference from PriceCheck's composition assumption.
 - Hypothesis C4 is that β varies with e. "Cheap Verifiers" observed a range of 0.12→0.55.
+- Implemented pairing (D-043): among verifiers with R_UCB ≤ ε (β_UCB, φ_UCB) from a different model family, pick the one that passes the most correct answers; a verifier that fails everything (β = 0) is therefore not chosen. Escalation rule (D-042): fail → next executor; the last allowed escalation jumps to the strongest; 'not applicable' = fail.
+- Candidate order for the fixed sequence: estimated train risk ascending (D-041).
 
 ## 6. N2 — session hysteresis
 - Smoothed score: s̄_t = α s_t + (1−α) s̄_{t−1}.
@@ -124,7 +126,7 @@ Implication: these counts are **per cell**. Many cells mean many labels. That is
 
 ## 10. Proofs and checks to write
 - [x] P2: family-level validity under fixed-sequence LTT + Bonferroni. Synthetic tests pass: worst-case null, FWER, and 40-calibration end-to-end. Written proof still to do in the paper.
-- [ ] P4: end-to-end N1 certificate needs no independence assumption (argument), plus a simulation showing a composed-independence bound fails under correlation
+- [x] P4: end-to-end N1 certificate needs no independence assumption (argument), plus a simulation showing a composed-independence bound fails under correlation. DONE 2026-10-02: the certificate is the §3 test on the delivered answer of the whole route->verify->escalate pipeline; `cascade simulate-n1` shows global-beta composition violating in 75% of seeds at ρ=1 while N1 violates in 0% (SYNTHETIC; D-041..D-043)
 - [ ] P5: session-level bounded-loss certificate for N2
 - [ ] P6: Lemma B, Proposition C, Theorem A (with the detection-delay term) + simulation
 - [ ] Test every bound on synthetic data with known truth before using it on real data

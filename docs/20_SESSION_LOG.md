@@ -117,3 +117,21 @@ P2 starts on "next".
 - ruff's SIM905 rule collapses `"...".split()` stopword strings into 400+ char lines; use wrapped list literals.
 
 **Next:** P4 (verifiers, blind-spot audits, N1) on "next". Real runs need the aggregator details + key.
+
+## Session 1 (continued) — 2026-10-02 — provider connected, Phase P4
+
+**Owner:** "api key is given in env example and end point is https://motapis.com/v1 and connect this and go for next part", then "continue, and after this part continue next part".
+
+**Provider:** motapis (new-api gateway) connected via `CASCADE_AGGREGATOR_KEY` in the gitignored `.env`. The key had been placed in the tracked `.env.example`; the autosync guard blocked the commit, the key was moved to `.env`, and `.env.example` was restored (no commit ever contained it). Pings, tiers and prices: D-038 … D-040. Dry runs: pilot `9887b389`, full `5313727b` (Q19). Note to the owner: the key value passed through this chat session; rotate it if that is a concern.
+
+**Built:** P4 parts 4.1–4.5 (see the [13](13_ROADMAP.md) P4 record). 170 tests passing.
+
+**Decisions:** D-041 … D-045.
+
+**Key findings (mock + synthetic):**
+- Naive verifier-gated cascades violate ε every time (silent failures 8%).
+- N1 holds by construction; risk-ordered LTT made it 34% cheaper than cost order.
+- Global-beta composition holds in the mock world (cheaper than N1: an honest negative) but breaks under strong miss-error correlation in the controlled simulation (75% of seeds vs 0% for N1).
+- Pitfalls: bash heredocs mangle `\n` inside Python string literals; write patch scripts with the Write tool. Running `python -` without stdin hangs the shell.
+
+**Next:** owner approval for real labels (Q19); P5 (session hysteresis N2, pre-filter, break-even) on "next".

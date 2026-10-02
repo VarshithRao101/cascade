@@ -38,7 +38,7 @@ SECRET_PATTERNS = [
 # no digits, so they never match. Plus the common "sk-" key prefix anywhere.
 SECRET_CONTENT = re.compile(
     r"(?i)\b[A-Z0-9_]*(?:key|token|secret|passw(?:or)?d)[A-Z0-9_]*\s*[=:]\s*['\"]?"
-    r"(?=[^\s'\"]*\d)(?=[^\s'\"]*[A-Za-z])[A-Za-z0-9_\-./+]{16,}"
+    r"(?=[A-Za-z0-9_\-./+]*\d)(?=[A-Za-z0-9_\-./+]*[A-Za-z])[A-Za-z0-9_\-./+]{16,}"
     r"|\bsk-[A-Za-z0-9_\-]{20,}"
 )
 

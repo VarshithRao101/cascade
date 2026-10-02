@@ -15,6 +15,35 @@ function estimateOf(events?: TraceEvent[]): { score: number; u: number; task: st
   return e ? { score: Number(e.data.score), u: Number(e.data.u), task: String(e.data.task) } : null
 }
 
+// N1 verify-and-escalate steps for the Route inspector (S7 trace events).
+function VerifyTrail({ events }: { events: TraceEvent[] }) {
+  const steps = events.filter((e) => e.type === 'verify.result' || e.type === 'escalate')
+  if (!steps.length) return null
+  return (
+    <div className="rounded-[10px] border border-[var(--color-line)] px-3 py-2.5" aria-label="Verification">
+      <div className="mb-1.5 text-[12px] font-semibold uppercase tracking-[0.14em] text-[var(--color-dim)]">Verification</div>
+      <ol className="flex flex-col gap-1 text-[12px]">
+        {steps.map((e, i) =>
+          e.type === 'verify.result' ? (
+            <motion.li key={i} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.08 }} className="flex justify-between gap-2">
+              <span className="truncate text-[var(--color-dim)]">
+                {String(e.data.verifier)} on {String(e.data.executor)}
+              </span>
+              <span className={e.data.passed ? 'text-[var(--color-gold-bright)]' : 'text-[var(--color-bad)]'}>
+                {e.data.passed ? 'PASS' : e.data.applicable === false ? 'N/A' : 'FAIL'}
+              </span>
+            </motion.li>
+          ) : (
+            <motion.li key={i} initial={{ opacity: 0, y: 4 }} animate={{ opacity: 1, y: 0 }} transition={{ delay: i * 0.08 }} className="text-[var(--color-dim)]">
+              escalated to <span className="text-[var(--color-text)]">{String(e.data.to_executor)}</span>
+            </motion.li>
+          ),
+        )}
+      </ol>
+    </div>
+  )
+}
+
 interface Turn {
   id: string
   user: string
@@ -247,6 +276,7 @@ export default function App() {
             Cell revoked: routed up to a certified tier (fail-safe).
           </div>
         )}
+        <VerifyTrail events={current?.events ?? []} />
         <RouteRail events={current?.events ?? []} running={!!current && !current.result && !current.error} />
         {current?.result && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="rounded-[var(--radius-card)] border border-[var(--color-line)] p-3.5">

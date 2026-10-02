@@ -151,5 +151,16 @@ def create_app(rt: Runtime) -> FastAPI:
     static = Path(__file__).parent / "static"
     if rt.cfg.settings.ui_enabled and (static / "index.html").exists():
         # Mounted last so API routes win; serves the built UI (docs/09 §2).
-        app.mount("/", StaticFiles(directory=static, html=True), name="ui")
+        app.mount("/", _UIFiles(directory=static, html=True), name="ui")
     return app
+
+
+class _UIFiles(StaticFiles):
+    """The HTML shell is never cached (asset names are content-hashed), so a rebuilt UI
+    shows up on the next load instead of a stale bundle."""
+
+    def file_response(self, full_path, stat_result, scope, status_code=200):
+        resp = super().file_response(full_path, stat_result, scope, status_code)
+        if str(full_path).endswith(".html"):
+            resp.headers["Cache-Control"] = "no-cache"
+        return resp
