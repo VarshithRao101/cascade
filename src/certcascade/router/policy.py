@@ -31,6 +31,23 @@ class TaskPolicy:
     p_value: float = 1.0
     pooled_into: str | None = None
     note: str = ""
+    # N1 (P4): verify-and-escalate. With verify on, executor e's answer is checked by
+    # pairing[e]; pass -> deliver, fail -> escalate (next_on_fail). The strongest executor
+    # is never verified. The certificate covers this whole pipeline end to end.
+    verify: bool = False
+    pairing: dict[str, str] = field(default_factory=dict)
+    max_escalations: int = 2
+
+    def verifier_for(self, idx: int) -> str | None:
+        if not self.verify or idx >= len(self.executors) - 1:
+            return None
+        return self.pairing.get(self.executors[idx])
+
+    def next_on_fail(self, idx: int, escalations: int) -> int:
+        """One step up per failed check; the last allowed escalation jumps straight to the
+        strongest executor, so a failed check is never delivered as the final answer."""
+        last = len(self.executors) - 1
+        return min(last, idx + 1) if escalations + 1 < self.max_escalations else last
 
     def route(self, score: float, uncertainty: float = 0.0) -> tuple[int, bool]:
         """Returns (executor index, margin_bumped)."""
