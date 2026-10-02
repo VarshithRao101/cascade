@@ -27,6 +27,7 @@ The details are in [docs/03_NOVELTY.md](docs/03_NOVELTY.md).
 - 2026-10-02: **Phase P2 COMPLETE on mock labels** (107 tests): estimator, certified calibration, Setup D-lite. Real-model run waits for aggregator details + key; P3 waits for "next".
 - Workflow (D-022): split each phase into parts, test each part, run an end-of-phase check, then **stop and wait for "next"**.
 - Every change auto-pushes to the private repo via `scripts/autosync.py` (start: `scripts/start-autosync.ps1`). It only pushes while the repo is private.
+- **At the start of every session, check that the watcher is running** (a `pythonw` process with `autosync` in its command line) and restart it if not. It stops when the app session restarts (seen 2026-10-02).
 
 ## How to run
 - venv: `.venv` (Python 3.13). Install: `.venv/Scripts/python -m pip install -e ".[dev]"`
