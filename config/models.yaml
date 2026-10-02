@@ -1,27 +1,19 @@
-# Tiers and providers (docs/06 §2). Model names are never hardcoded in code.
-# P0 ships mock providers only; real providers are added in P1 (docs/10 §4).
+# Real tiers on the owner's aggregator (chosen 2026-10-02 from `cascade provider` + pings;
+# see docs/15 D-038). Cheap -> strong; different model families per tier (helps N1).
+# The mock world for offline tests lives in runs/mockcheck/config.
 providers:
-  mock:
-    kind: mock
-  # Owner's aggregator (OpenAI-compatible). Key comes from the env var or a gitignored .env.
   motapis:
     kind: openai_compatible
     base_url: https://motapis.com/v1
-    api_key_env: CASCADE_AGGREGATOR_KEY
+    api_key_env: CASCADE_AGGREGATOR_KEY   # from env var or gitignored .env; never stored here
 tiers:
   T1:
     submodels:
-      - {id: mock-small, provider: mock, model: mock-small-v1, ctx: 8192, family: mock-a,
-         mock: {skill: 0.85, difficulty_slope: 0.07, latency_ms: 40, out_tokens: 50}}
+      - {id: t1a, provider: motapis, model: deepseek-v4-flash, ctx: 64000, family: deepseek}
+      - {id: t1b, provider: motapis, model: minimax-m3, ctx: 64000, family: minimax}
   T2:
     submodels:
-      - {id: mock-mid, provider: mock, model: mock-mid-v1, ctx: 32768, family: mock-b,
-         mock: {skill: 0.92, difficulty_slope: 0.04, latency_ms: 120, out_tokens: 70}}
+      - {id: t2a, provider: motapis, model: grok-4.6, ctx: 128000, family: xai}
   T3:
     submodels:
-      - {id: mock-strong, provider: mock, model: mock-strong-v1, ctx: 128000, family: mock-c,
-         mock: {skill: 0.97, difficulty_slope: 0.015, latency_ms: 300, out_tokens: 90, truncate_rate: 0.1}}
-# Real tiers: once `cascade provider --list` shows the available models, replace the mock
-# submodels with e.g. {id: t2a, provider: motapis, model: "<model name>", ctx: ..., family: ...}
-# and add their prices to prices.yaml. Local tier example:
-#  ollama: {kind: ollama, base_url: "http://127.0.0.1:11434"}
+      - {id: t3a, provider: motapis, model: gpt-6-astra, ctx: 128000, family: openai}

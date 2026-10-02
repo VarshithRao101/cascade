@@ -1,9 +1,4 @@
-# Verifiers and tier pairing (docs/03 N1). Mock rates are the blind spot (false_accept)
-# and false reject used by the mock verifier only.
+# Real verifiers arrive in P4 (N1). Until then no tier has a paired verifier.
 verifiers:
   - {id: mock-check, kind: mock, false_accept: 0.15, false_reject: 0.05}
-  - {id: mock-judge, kind: mock, false_accept: 0.05, false_reject: 0.03}
-pairing:
-  mock-small: mock-check
-  mock-mid: mock-check
-  mock-strong: mock-judge
+pairing: {}

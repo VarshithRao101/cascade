@@ -365,6 +365,9 @@ def serve(config_dir: str | None = None, host: str | None = None, port: int | No
 @app.command()
 def doctor(config_dir: str | None = None) -> None:
     """Check environment and config without printing secrets."""
+    from certcascade.config.dotenv import load_dotenv
+
+    load_dotenv(".env")
     checks: dict[str, str] = {"python": sys.version.split()[0], "platform": platform.platform(),
                               "certcascade": __version__}
     try:

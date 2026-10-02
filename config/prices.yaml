@@ -1,11 +1,16 @@
-# Versioned prices in USD per 1M tokens (docs/12 §2). Unknown model -> refuse to run.
-# The mock prices are illustrative MOCK values for testing the ledger, not real prices.
-version: "mock-2026-10-02"
+# List prices from https://motapis.com/api/pricing (pricing_version a42d372c..., fetched
+# 2026-10-02, saved in data/provider/motapis_pricing.json). Conversion (new-api convention,
+# ASSUMPTION): input $/1M = model_ratio * 2; output = input * completion_ratio.
+# All four models are also enabled for the provider's "free" group (ratio 0): the account's
+# billing counter read $0 after 12 test calls (MEASURED). We still account LIST prices, because
+# the research claim is about net cost; actual charges are tracked separately.
+version: "motapis-a42d372c-2026-10-02"
 currency: USD
 models:
-  mock-small:  {input_per_mtok: 0.05, output_per_mtok: 0.20, cached_input_per_mtok: 0.01, source: MOCK, checked: "2026-10-02"}
-  mock-mid:    {input_per_mtok: 0.40, output_per_mtok: 1.60, cached_input_per_mtok: 0.10, source: MOCK, checked: "2026-10-02"}
-  mock-strong: {input_per_mtok: 3.00, output_per_mtok: 15.00, cached_input_per_mtok: 0.30, source: MOCK, checked: "2026-10-02"}
+  t1a: {input_per_mtok: 0.07, output_per_mtok: 0.14, cached_input_per_mtok: 0.07, source: "motapis /api/pricing deepseek-v4-flash", checked: "2026-10-02"}
+  t1b: {input_per_mtok: 0.15, output_per_mtok: 0.60, cached_input_per_mtok: 0.15, source: "motapis /api/pricing minimax-m3", checked: "2026-10-02"}
+  t2a: {input_per_mtok: 0.50, output_per_mtok: 2.00, cached_input_per_mtok: 0.50, source: "motapis /api/pricing grok-4.6", checked: "2026-10-02"}
+  t3a: {input_per_mtok: 3.00, output_per_mtok: 15.00, cached_input_per_mtok: 3.00, source: "motapis /api/pricing gpt-6-astra", checked: "2026-10-02"}
 local:
   electricity_per_kwh: 0.0
   gpu_hourly_amortized: 0.0

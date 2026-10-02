@@ -12,8 +12,8 @@ When answered, write the answer here with the date and add a decision in [15](15
 ## Blocking P1
 | ID | Question | Proposed default | Status |
 |---|---|---|---|
-| Q4 | Aggregator details: provider name, OpenAI-compatible base URL, model list, prices, rate limits | Owner provides after P0 | OPEN |
-| Q5 | Which models for T2/T3 (and sub-tiers)? | Choose from the aggregator list: 2 mid + 1–2 strong from different families (helps N1 decorrelation) | OPEN |
+| Q4 | Aggregator details | motapis.com/v1 (OpenAI-compatible, new-api gateway); 17 models; public list prices at /api/pricing; key in `.env` | ANSWERED 2026-10-02 |
+| Q5 | Which models for tiers? | D-038: t1a deepseek-v4-flash, t1b minimax-m3, t2a grok-4.6, t3a gpt-6-astra; judge claude-sonnet-5-5 | PROPOSED 2026-10-02 (owner to confirm) |
 | Q6 | Laptop T1 model for development (4 GB VRAM) | A 1–3B instruct model at 4-bit through Ollama | OPEN |
 | Q7 | Guarantee type: G-rel (vs strong-only) as headline? Abstain / LOW-ASSURANCE allowed? | G-rel headline, G-abs reported, LOW-ASSURANCE allowed (D-013) | OPEN |
 | Q8 | ε/δ defaults per task type, or measure first? | Measure first; start ε=0.05, δ=0.1 for the experiments | OPEN |
