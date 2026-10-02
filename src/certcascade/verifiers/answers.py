@@ -11,7 +11,13 @@ from __future__ import annotations
 import concurrent.futures as cf
 
 from certcascade.core.types import ExecTask
-from certcascade.evalkit.grading import _POOL, MATH_TIMEOUT_S, _to_float, extract_mc, extract_numeric
+from certcascade.evalkit.grading import (
+    _POOL,
+    MATH_TIMEOUT_S,
+    _to_float,
+    extract_mc,
+    extract_numeric,
+)
 
 
 def question_of(task: ExecTask) -> str:

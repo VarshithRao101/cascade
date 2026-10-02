@@ -11,7 +11,10 @@ from certcascade.verifiers.mock import MockVerifier
 
 def build_verifiers(cfg: CascadeConfig, executors: dict[str, Executor] | None = None,
                     pricer: Pricer | None = None) -> dict[str, Verifier]:
-    executors = executors or {}
+    if executors is None:
+        from certcascade.executors import build_executors
+
+        executors = build_executors(cfg)
     pricer = pricer or Pricer(cfg.prices)
     out: dict[str, Verifier] = {}
     for v in cfg.verifiers.verifiers:
