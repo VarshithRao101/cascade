@@ -188,7 +188,7 @@ def recertify(rt, executor_id: str, workers: int = 4) -> RecertReport:
     from certcascade.calibration.fit import calibrate
     from certcascade.calibration.n1 import attach_verdicts
     from certcascade.certificate.changes import component_fingerprints
-    from certcascade.certificate.fingerprint import FingerprintStore
+    from certcascade.certificate.fingerprint import FingerprintStore, probe
     from certcascade.estimator import DifficultyEstimator
     from certcascade.estimator.features import Featurizer
     from certcascade.evalkit.calibrate_run import to_points
@@ -254,8 +254,13 @@ def recertify(rt, executor_id: str, workers: int = 4) -> RecertReport:
     rt.pipeline._d_cache = None
     fps = component_fingerprints(rt.pipeline, False, None)
     store = FingerprintStore(rt.db)
-    for e in ex:
-        fps[e] = store.latest(e, "probe") or fps[e]
+    for e in ex:  # behavior: re-probe the changed executor if it was ever probed
+        if store.latest(e, "probe"):
+            if e == executor_id:
+                fps[e] = probe(rt.pipeline.executors[e])[0]
+                store.record(e, fps[e], "probe")
+            else:
+                fps[e] = store.latest(e, "probe")
     fps["policy"] = new.version
     epoch = 1 + max([c.epoch for c in rt.pipeline.registry.list_cells()] or [0])
     cells = build_cells(new, cal_pts, fps)

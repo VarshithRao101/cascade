@@ -1,7 +1,8 @@
 """N5 change detection, part 2: the change bus (docs/03 N5 mechanisms 2-4, docs/08 §7).
 
 Components and their fingerprints (cell deps use the same keys):
-  <executor id>        "meta:…" (provider metadata) or "probe:…" (canary behavior)
+  <executor id>        "probe:…" (canary behavior) or, if never probed, "meta:…"
+  <executor id>@meta   "meta:…" provider metadata (free check for announced changes)
   verifier:<id>        hash of the verifier's configuration
   estimator, policy    versions of the calibrated artifacts
   template             prompt-template hash
@@ -33,15 +34,17 @@ def component_fingerprints(pipeline, use_probes: bool = False,
 
     fps: dict[str, str] = {}
     for eid, ex in pipeline.executors.items():
+        meta = metadata_fp(ex)
+        fps[f"{eid}@meta"] = meta  # announced changes: always checked, free
+        if store is not None:
+            store.record(eid, meta, "meta")
         if use_probes:
             fp, _, _ = probe(ex)
             if store is not None:
                 store.record(eid, fp, "probe")
         else:
-            fp = metadata_fp(ex)
-            if store is not None:
-                store.record(eid, fp, "meta")
-        fps[eid] = fp
+            fp = meta
+        fps[eid] = fp  # behavior (probe) when probed, else metadata
     for v in pipeline.cfg.verifiers.verifiers:
         fps[f"verifier:{v.id}"] = sha(v.model_dump_json(), 16)
     d = pipeline._d_components()

@@ -156,6 +156,7 @@ def run_calibration(rt: Runtime, epsilon: float | None = None, delta: float | No
     store = FingerprintStore(rt.db)
     fps = {eid: store.latest(eid, "probe") or metadata_fp(ex)
            for eid, ex in rt.pipeline.executors.items()}
+    fps.update({f"{eid}@meta": metadata_fp(ex) for eid, ex in rt.pipeline.executors.items()})
     fps.update({f"verifier:{v.id}": sha(v.model_dump_json(), 16)
                 for v in cfg.verifiers.verifiers})
     fps["template"] = TEMPLATE_HASH
