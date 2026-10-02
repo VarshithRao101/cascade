@@ -445,6 +445,45 @@ def evaluate_gates_cmd(config_dir: str | None = None) -> None:
         rt.close()
 
 
+@app.command(name="check-changes")
+def check_changes_cmd(
+    probe: bool = typer.Option(False, "--probe", help="behavioral canary probes (paid on "
+                                                     "real providers: needs --approve)"),
+    approve: str | None = typer.Option(None, help="approval code printed by --dry-run"),
+    dry_run: bool = typer.Option(False, "--dry-run", help="only print the probe estimate"),
+    config_dir: str | None = None,
+) -> None:
+    """N5: fingerprint every component, revoke cells whose dependencies changed."""
+    from certcascade.certificate.changes import check_changes, component_fingerprints
+    from certcascade.certificate.fingerprint import CANARIES, FingerprintStore
+    from certcascade.evalkit.estimate import ApprovalRequired, PlanItem, check_approval, estimate
+    from certcascade.runtime import build_runtime
+
+    rt = build_runtime(config_dir)
+    try:
+        if probe:
+            avg = sum(len(c.prompt) for c in CANARIES) / len(CANARIES)
+            est = estimate(rt.cfg, [PlanItem(e, "mc", len(CANARIES), avg)
+                                    for e in rt.pipeline.executors])
+            typer.echo(est.table())
+            if dry_run:
+                return
+            try:
+                check_approval(est, approve)
+            except ApprovalRequired as e:
+                typer.echo(str(e).splitlines()[0], err=True)
+                raise typer.Exit(2) from None
+        fps = component_fingerprints(rt.pipeline, probe, FingerprintStore(rt.db))
+        rep = check_changes(rt.pipeline.registry, fps)
+    finally:
+        rt.close()
+    typer.echo(f"checked {len(rep.checked)} components ({'probe' if probe else 'metadata'})")
+    if not rep.changed:
+        typer.echo("no dependency changed; certificates stand")
+    for comp, (old, new) in rep.changed.items():
+        typer.echo(f"  CHANGED {comp}: {old} -> {new}; revoked {len(rep.revoked[comp])} cells")
+
+
 @app.command(name="evaluate-length")
 def evaluate_length_cmd(resplits: int = 20, config_dir: str | None = None) -> None:
     """N4: output tokens and accuracy per length class + validity re-splits."""
