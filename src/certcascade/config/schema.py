@@ -1,0 +1,177 @@
+"""Validated configuration models. See docs/07 §6.
+
+No secrets live here: providers name the environment variable holding a key,
+never the key itself.
+"""
+
+from __future__ import annotations
+
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+TIER_ORDER = ("T0", "T1", "T2", "T3")
+
+
+class _Strict(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+# ---------- settings.yaml ----------
+class SettingsConfig(_Strict):
+    host: str = "127.0.0.1"
+    port: int = Field(8787, ge=1, le=65535)
+    db_path: str = "runs/cascade.db"
+    runs_dir: str = "runs"
+    ui_enabled: bool = True
+    mcp_enabled: bool = False
+    log_content: bool = True  # store prompts/answers locally (docs/22 §4)
+
+
+# ---------- models.yaml ----------
+class ProviderConfig(_Strict):
+    kind: Literal["mock", "openai_compatible", "ollama"]
+    base_url: str | None = None
+    api_key_env: str | None = None  # name of env var / keyring entry, never the value
+
+    @model_validator(mode="after")
+    def _needs_url(self) -> ProviderConfig:
+        if self.kind != "mock" and not self.base_url:
+            raise ValueError(f"provider kind '{self.kind}' requires base_url")
+        return self
+
+
+class MockParams(_Strict):
+    skill: float = Field(0.8, ge=0.0, le=1.0)  # P(correct) at difficulty 0
+    difficulty_slope: float = Field(0.05, ge=0.0, le=1.0)  # skill lost per score point
+    latency_ms: float = Field(50.0, ge=0.0)
+    out_tokens: int = Field(60, ge=1)
+    truncate_rate: float = Field(0.0, ge=0.0, le=1.0)  # P(finish_reason=length)
+
+
+class SubModelConfig(_Strict):
+    id: str = Field(pattern=r"^[a-z0-9][a-z0-9_\-]*$")
+    provider: str
+    model: str
+    ctx: int = Field(8192, ge=256)
+    family: str = "unknown"
+    mock: MockParams | None = None
+
+
+class TierConfig(_Strict):
+    submodels: list[SubModelConfig] = Field(min_length=1)
+
+
+class ModelsConfig(_Strict):
+    providers: dict[str, ProviderConfig]
+    tiers: dict[Literal["T0", "T1", "T2", "T3"], TierConfig]
+
+    @model_validator(mode="after")
+    def _check_refs(self) -> ModelsConfig:
+        seen: set[str] = set()
+        for tier, cfg in self.tiers.items():
+            for sm in cfg.submodels:
+                if sm.provider not in self.providers:
+                    raise ValueError(f"{tier}/{sm.id}: unknown provider '{sm.provider}'")
+                if sm.id in seen:
+                    raise ValueError(f"duplicate submodel id '{sm.id}'")
+                seen.add(sm.id)
+                if self.providers[sm.provider].kind == "mock" and sm.mock is None:
+                    sm.mock = MockParams()
+        return self
+
+    def all_submodels(self) -> list[tuple[str, SubModelConfig]]:
+        return [
+            (t, sm) for t in TIER_ORDER if t in self.tiers for sm in self.tiers[t].submodels
+        ]
+
+    def submodel(self, submodel_id: str) -> tuple[str, SubModelConfig]:
+        for tier, sm in self.all_submodels():
+            if sm.id == submodel_id:
+                return tier, sm
+        raise KeyError(submodel_id)
+
+
+# ---------- prices.yaml ----------
+class PriceEntry(_Strict):
+    input_per_mtok: float = Field(ge=0.0)
+    output_per_mtok: float = Field(ge=0.0)
+    cached_input_per_mtok: float = Field(0.0, ge=0.0)
+    source: str = "unset"
+    checked: str = "unset"
+
+
+class LocalCosts(_Strict):
+    electricity_per_kwh: float = Field(0.0, ge=0.0)  # ASSUMPTION, set by owner
+    gpu_hourly_amortized: float = Field(0.0, ge=0.0)  # ASSUMPTION
+
+
+class PricesConfig(_Strict):
+    version: str
+    currency: str = "USD"
+    models: dict[str, PriceEntry]
+    local: LocalCosts = LocalCosts()
+    cpu_per_second: float = Field(0.0, ge=0.0)
+
+
+# ---------- policy.yaml ----------
+class ProfileConfig(_Strict):
+    epsilon: float = Field(gt=0.0, lt=1.0)
+    delta: float = Field(gt=0.0, lt=1.0)
+    setup: Literal["A", "D"] = "A"  # P0 supports only Setup A (strong-only)
+
+
+class PolicyConfig(_Strict):
+    guarantee: Literal["G-rel", "G-abs"] = "G-rel"
+    max_escalations: int = Field(2, ge=0, le=5)
+    strong_tier: Literal["T1", "T2", "T3"] = "T3"
+    profiles: dict[str, ProfileConfig]
+    flags: dict[str, bool] = Field(default_factory=dict)  # ablation flags, docs/05
+
+    @model_validator(mode="after")
+    def _has_default_profile(self) -> PolicyConfig:
+        if "cascade" not in self.profiles:
+            raise ValueError("policy.profiles must define 'cascade'")
+        return self
+
+
+# ---------- verifiers.yaml ----------
+class VerifierConfig(_Strict):
+    id: str
+    kind: Literal["mock", "rule", "sympy", "code_tests", "retrieval", "agreement", "judge"]
+    false_accept: float = Field(0.1, ge=0.0, le=1.0)  # mock only: blind spot β
+    false_reject: float = Field(0.05, ge=0.0, le=1.0)  # mock only: φ
+
+
+class VerifiersConfig(_Strict):
+    verifiers: list[VerifierConfig]
+    pairing: dict[str, str] = Field(default_factory=dict)  # submodel id -> verifier id
+
+    @model_validator(mode="after")
+    def _check_pairing(self) -> VerifiersConfig:
+        ids = {v.id for v in self.verifiers}
+        for sm, vid in self.pairing.items():
+            if vid not in ids:
+                raise ValueError(f"pairing {sm} -> unknown verifier '{vid}'")
+        return self
+
+
+# ---------- aggregate ----------
+class CascadeConfig(_Strict):
+    settings: SettingsConfig
+    models: ModelsConfig
+    prices: PricesConfig
+    policy: PolicyConfig
+    verifiers: VerifiersConfig
+
+    @model_validator(mode="after")
+    def _cross_checks(self) -> CascadeConfig:
+        missing = [sm.id for _, sm in self.models.all_submodels() if sm.id not in self.prices.models]
+        if missing:
+            raise ValueError(f"prices.yaml has no entry for submodels {missing} (unknown price → refuse)")
+        if self.policy.strong_tier not in self.models.tiers:
+            raise ValueError(f"policy.strong_tier {self.policy.strong_tier} not defined in models.yaml")
+        unknown = [k for k in self.verifiers.pairing if k not in {s.id for _, s in self.models.all_submodels()}]
+        if unknown:
+            raise ValueError(f"verifiers.pairing references unknown submodels {unknown}")
+        return self
