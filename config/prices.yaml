@@ -11,6 +11,8 @@ models:
   t1b: {input_per_mtok: 0.15, output_per_mtok: 0.60, cached_input_per_mtok: 0.15, source: "motapis /api/pricing minimax-m3", checked: "2026-10-02"}
   t2a: {input_per_mtok: 0.50, output_per_mtok: 2.00, cached_input_per_mtok: 0.50, source: "motapis /api/pricing grok-4.6", checked: "2026-10-02"}
   t3a: {input_per_mtok: 3.00, output_per_mtok: 15.00, cached_input_per_mtok: 3.00, source: "motapis /api/pricing gpt-6-astra", checked: "2026-10-02"}
+  # verifier models are priced under the verifier id
+  judge-sonnet: {input_per_mtok: 1.20, output_per_mtok: 6.00, cached_input_per_mtok: 1.20, source: "motapis /api/pricing claude-sonnet-5-5", checked: "2026-10-02"}
 local:
   electricity_per_kwh: 0.0
   gpu_hourly_amortized: 0.0

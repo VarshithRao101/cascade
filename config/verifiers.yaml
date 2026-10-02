@@ -1,4 +1,18 @@
-# Real verifiers arrive in P4 (N1). Until then no tier has a paired verifier.
+# Real verifiers (P4, N1). None of them sees the gold answer or hidden benchmark tests.
+#   vis-tests     the prompt's visible examples, run against the answer's code (sandboxed)
+#   arith         SymPy re-computation of every stated arithmetic step
+#   agree-*       a second independent solve by another executor; pass iff answers agree
+#   judge-sonnet  LLM judge (different family from every tier); priced under its id
 verifiers:
-  - {id: mock-check, kind: mock, false_accept: 0.15, false_reject: 0.05}
-pairing: {}
+  - {id: vis-tests, kind: code_tests, timeout_s: 10}
+  - {id: arith, kind: sympy}
+  - {id: agree-t1a, kind: agreement, executor: t1a, max_tokens: 2048}
+  - {id: agree-t1b, kind: agreement, executor: t1b, max_tokens: 2048}
+  - {id: judge-sonnet, kind: judge, provider: motapis, model: claude-sonnet-5-5,
+     family: anthropic, max_tokens: 512}
+# Fixed pairing (naive baseline / n1.pairing=false). With pairing on, calibration chooses
+# per (task family, executor) on the audit split, never pairing a same-family checker.
+pairing:
+  t1a: judge-sonnet
+  t1b: judge-sonnet
+  t2a: judge-sonnet
