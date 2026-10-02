@@ -10,6 +10,7 @@ flags:
   prefilter.enabled: true
   be.enabled: true
   router.subtiers: true
+  n1.verify: true
   n1.tier_conditional: true
   n1.pairing: true
   n2.hysteresis: true

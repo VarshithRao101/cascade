@@ -117,3 +117,55 @@ def test_length_policy_applied_and_detailed_override(rt_d):
     fin = [e for e in rt.trace.events("d11") if e.type == "concise.final"][0]
     assert fin.data["length_class"] == "L3"
     assert r.text
+
+
+class FixedVerifier:
+    def __init__(self, vid, passed, cost=1e-5):
+        self.id, self.passed, self.cost = vid, passed, cost
+        self.calls = 0
+
+    def verify(self, task, result):
+        from certcascade.core.types import VerifierResult
+
+        self.calls += 1
+        assert task.meta["task_type"] == "math"
+        return VerifierResult(verifier_id=self.id, passed=self.passed, cost_usd=self.cost)
+
+
+def _verify_policy(rt, policy, pairing, max_esc=2):
+    tp = policy.tasks["math"]
+    tp.verify, tp.pairing, tp.max_escalations = True, pairing, max_esc
+    rt.pipeline.verifiers["vfail"] = FixedVerifier("vfail", False)
+    rt.pipeline.verifiers["vpass"] = FixedVerifier("vpass", True)
+
+
+def test_n1_verify_fail_escalates_then_accepts(rt_d):
+    rt, policy = rt_d
+    _verify_policy(rt, policy, {"mock-small": "vfail", "mock-mid": "vpass"})
+    r = _ask(rt, "q", 20)
+    assert r.executor_id == "mock-mid" and r.escalations == 1
+    assert {"generation", "escalation", "verifier"} <= set(r.cost_terms)
+    ev = rt.trace.events("d20")
+    assert [e.data["passed"] for e in ev if e.type == "verify.result"] == [False, True]
+    assert [e.data["to_executor"] for e in ev if e.type == "escalate"] == ["mock-mid"]
+    assert r.certificate.cell_id.startswith("math|mock-small|vfail|")
+    rows = rt.db.query("SELECT cost_term, stage FROM ledger_events WHERE query_id='d20'")
+    assert ("verifier", "S7") in [(x[0], x[1]) for x in rows]
+
+
+def test_n1_last_escalation_jumps_to_strongest(rt_d):
+    rt, policy = rt_d
+    _verify_policy(rt, policy, {"mock-small": "vfail", "mock-mid": "vfail"}, max_esc=1)
+    r = _ask(rt, "q", 21)
+    assert r.executor_id == "mock-strong" and r.escalations == 1
+    assert rt.pipeline.verifiers["vfail"].calls == 1  # strongest is never verified
+
+
+def test_n1_pass_accepts_cheap_and_flag_off_skips(rt_d):
+    rt, policy = rt_d
+    _verify_policy(rt, policy, {"mock-small": "vpass"})
+    r = _ask(rt, "q", 22)
+    assert r.executor_id == "mock-small" and r.escalations == 0 and "verifier" in r.cost_terms
+    rt.pipeline.flags._v["n1.verify"] = False
+    r2 = _ask(rt, "q", 23)
+    assert "verifier" not in r2.cost_terms
