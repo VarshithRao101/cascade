@@ -1,6 +1,6 @@
 # 13 — Roadmap
 
-**Current position: P0 COMPLETE (2026-10-02). Next: P1, waiting for the owner's "next".**
+**Current position: P1 CODE-COMPLETE (2026-10-02). The real-model run waits for the owner's aggregator details + key. P2 waits for "next".**
 
 Workflow (D-022): parts → test each part → end-of-phase check → wait for "next".
 
@@ -77,3 +77,27 @@ End-of-phase check (MEASURED, mock executors and MOCK prices, so this checks plu
 - `pytest`: 42 passed. `ruff`: clean.
 - `cascade eval --suite smoke`: 20 queries, 41 ledger rows, SQLite == JSONL, $1.5821 per 1k queries (MOCK prices), 1 truncation recovered by the guard.
 - A real `cascade serve` was called by the OpenAI Python SDK (normal + streaming): correct answers, `cascade` extension present, ledger counted 2 queries.
+
+## P1 completion record (2026-10-02)
+| Part | Delivered | Tests |
+|---|---|---|
+| 1.0 | Node.js 24.19 LTS installed (owner approved) | — |
+| 1.1 | `LiteLLMExecutor` (OpenAI-compatible + Ollama): usage/cached tokens, metadata fingerprint, key from env var only, key redacted from errors; shared truncation guard with real continuation messages | 5 (fake OpenAI server) |
+| 1.2 | Dry-run estimator + approval codes: paid plans run only with the exact code for that plan | 3 |
+| 1.3 | 5 datasets pulled and normalized, stratified splits frozen in `data/SPLITS.lock` (3,761 items) | 6 |
+| 1.4 | Graders (numeric, Math-Verify, MC, code via isolated runner); gold check on ALL items: GSM8K 100%, MATH-500 100%, MMLU-Pro 100%, HumanEval+ 163/164, MBPP+ 376/378 → 3 broken items in `data/EXCLUSIONS.json` | 23 |
+| 1.5 | Label collection (all executors × non-test items): resumable, test split refused, ledger rows, approval check | 3 |
+| 1.6 | Baselines A / A0 / B (RouteLLM BERT router) from labels with bootstrap CIs; τ tuned on calibration, reported on validation | 4 |
+| 1.7 | UI U0: gold/black theme, chat, Route Rail from trace events, score dial (placeholder until P2), certificate badge, tier chip, cost breakdown; served at `/` by `cascade serve` | browser-verified |
+
+End-of-phase check (MEASURED; mock executors and MOCK prices, so plumbing only):
+- `pytest`: 86 passed (including slow gold checks). `ruff` clean. UI `tsc` clean.
+- `cascade labels --limit 20` on the real datasets: 1,179 jobs, 0 errors, 44 s; mock tiers ordered small < mid < strong. Dry-run estimate $2.46 vs actual $0.83 (the estimator is conservative).
+- `cascade baselines`: A 91.7% [86.5, 95.8], A0 55.2%, B 90.6% at 95% strong share (B is meaningless on mocks: mock difficulty is uncorrelated with RouteLLM's score).
+- RouteLLM BERT router overhead on this laptop CPU (MEASURED, 3,761 items): p50 89 ms, p95 236 ms.
+- Browser: the UI chat round-trip works; no horizontal scroll at 375 px.
+- Bugs found and fixed by the end check: a React effect returned a Promise (blank page); the Windows cp1252 console crashed on '↳' (regression test added).
+
+**Blocked for the real run:**
+- the aggregator base URL, model list, prices, and key (Q4, Q5);
+- optionally Ollama for a local T1 (Q6).

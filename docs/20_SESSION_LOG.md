@@ -66,3 +66,22 @@ Environment found: Windows 11, Python 3.13.13, RTX 3050 Laptop 4 GB, no Docker, 
 - the aggregator base URL;
 - its model list and prices;
 - the API key, entered via env/keyring (never in chat).
+
+## Session 1 (continued) — 2026-10-02 — Phase P1
+
+**Owner:** "next, yes install node.js".
+
+**Built:** parts 1.0–1.7 (see the [13](13_ROADMAP.md) P1 record). 86 tests passing. The end check ran label collection and baselines on the real datasets with mock executors, and verified the UI in the browser.
+
+**Decisions:** D-023 … D-027; D-012 confirmed.
+
+**Findings:**
+- The calibration splits hold about 330–350 items per dataset, while a cell needs about 290 labels. Cells must start coarse in P2.
+- RouteLLM BERT router CPU overhead: p50 89 ms, p95 236 ms.
+
+**Next:** the owner provides aggregator details + key, then the real run:
+1. `cascade labels --dry-run`
+2. `cascade labels --approve <code>`
+3. `cascade baselines`
+
+P2 starts on "next".

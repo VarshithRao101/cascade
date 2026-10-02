@@ -37,3 +37,17 @@ The owner will contact authors personally. We also cite every source in the pape
 
 ## IP note
 Using open-source code under permissive licenses does not by itself block patenting **our** method. Apache-2.0 does include patent-grant and termination terms, so the attorney should review the dependency list ([17](17_IP_AND_PUBLICATION.md)).
+
+## Pulled so far (licenses as recorded 2026-10-02)
+| Item | Version | License (source) | Used for |
+|---|---|---|---|
+| LiteLLM | 1.103.2 | MIT (believed; verify in THIRD_PARTY_NOTICES) | Real executors |
+| RouteLLM | 0.2.0 + `routellm/bert_gpt4_augmented` | Apache-2.0 (repo) | Baseline B |
+| Math-Verify | 0.9.0 | Apache 2.0 (package metadata) | MATH-500 grading |
+| torch (CPU) | 2.14.1 | BSD-style | RouteLLM router |
+| transformers | 5.18.0 | Apache-2.0 | RouteLLM router |
+| HF datasets | latest | Apache-2.0 | Dataset pull |
+| GSM8K / MMLU-Pro | — | MIT (HF cards) | Benchmarks |
+| HumanEval+ / MBPP+ | — | Apache-2.0 (HF cards) | Benchmarks |
+| MATH-500 | — | card has no license field; source MATH is MIT (verify) | Benchmark |
+| React, Vite, Tailwind, Motion | 19 / 8 / 4 / 13 | MIT | UI |
