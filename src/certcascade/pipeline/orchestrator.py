@@ -182,6 +182,9 @@ class Pipeline:
         latency = overhead_ms + sum(r.latency_ms for r in rows if r.cost_term == "generation")
         tr.event(q, "ledger.delta", "S11", cost_usd=total_cost, terms=cost_terms)
         assurance = "certified" if cell.state == "CERTIFIED" else "low"
+        if result.finish_reason == "length":
+            # Guard exhausted: never present a cut-off answer as certified (spec §8).
+            assurance = "low"
         resp = CascadeResponse(
             query_id=q, text=result.text, assurance=assurance,
             certificate=CertificateSummary(cell_id=key.cell_id, state=cell.state,

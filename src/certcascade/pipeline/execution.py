@@ -13,6 +13,21 @@ CONTINUE_PROMPT = (
 )
 
 
+MIN_OVERLAP = 12
+MAX_OVERLAP = 400
+
+
+def stitch(prev: str, new: str) -> str:
+    """Append a continuation, dropping text the model repeated from the end of `prev`.
+    Only overlaps of at least MIN_OVERLAP characters are removed, so ordinary short
+    coincidences ("the ") never eat real content."""
+    max_k = min(len(prev), len(new), MAX_OVERLAP)
+    for k in range(max_k, MIN_OVERLAP - 1, -1):
+        if prev.endswith(new[:k]):
+            return prev + new[k:]
+    return prev + new
+
+
 def execute_with_guard(ex: Executor, task: ExecTask,
                        max_continuations: int = MAX_CONTINUATIONS
                        ) -> tuple[ExecResult, list[ExecResult]]:
@@ -30,7 +45,7 @@ def execute_with_guard(ex: Executor, task: ExecTask,
                     Message(role="user", content=CONTINUE_PROMPT)]
         r = ex.run(task.model_copy(update={"meta": meta, "messages": msgs}))
         rounds.append(r)
-        text += r.text
+        text = stitch(text, r.text) if i > 0 else r.text
         if r.finish_reason != "length":
             break
     last = rounds[-1]
