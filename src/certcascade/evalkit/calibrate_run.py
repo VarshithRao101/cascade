@@ -9,9 +9,9 @@ from pathlib import Path
 
 from certcascade.calibration.cells import build_cells
 from certcascade.calibration.fit import CalPoint, calibrate, families_for
-from certcascade.calibration.n1 import attach_verdicts, pairings_for, save_audits
 from certcascade.calibration.length_fit import LengthPoint, fit_length
 from certcascade.calibration.length_fit import to_dict as length_to_dict
+from certcascade.calibration.n1 import attach_verdicts, pairings_for, save_audits
 from certcascade.concise.length_policy import CLASSES
 from certcascade.core.ids import sha
 from certcascade.estimator import DifficultyEstimator, ordinal_target
@@ -23,9 +23,9 @@ from certcascade.evalkit.matrix import (
     load_matrix,
     load_verifier_matrix,
 )
-from certcascade.verifiers import verifier_family
 from certcascade.router.policy import CalibratedPolicy
 from certcascade.runtime import Runtime
+from certcascade.verifiers import verifier_family
 
 
 @dataclass

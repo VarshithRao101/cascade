@@ -180,8 +180,9 @@ def collect_verifier_labels(rt: Runtime, splits: list[str], verifier_ids: list[s
         _flush(rt, rows)
     rt.pipeline.finish_run()
     for r in rt.db.query(
-            "SELECT v.verifier_id, l.correct, AVG(v.passed) FROM verifier_labels v JOIN labels l "
-            "ON l.item_id=v.item_id AND l.executor_id=v.executor_id AND l.prompt_hash=v.prompt_hash "
+            "SELECT v.verifier_id, l.correct, AVG(v.passed) FROM verifier_labels v "
+            "JOIN labels l ON l.item_id=v.item_id AND l.executor_id=v.executor_id "
+            "AND l.prompt_hash=v.prompt_hash "
             "AND l.sample=0 GROUP BY v.verifier_id, l.correct"):
         summ.pass_rates.setdefault(r[0], {})["right" if r[1] else "wrong"] = float(r[2])
     return est, summ

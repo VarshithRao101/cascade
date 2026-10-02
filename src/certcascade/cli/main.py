@@ -165,6 +165,75 @@ def labels_length(
         rt.close()
 
 
+@app.command(name="verify-labels")
+def verify_labels(
+    splits: str = "train,audit,calibration,validation",
+    verifiers: str = "all",
+    datasets: str = "all",
+    workers: int = 4,
+    approve: str | None = typer.Option(None, help="approval code printed by the dry run"),
+    dry_run: bool = typer.Option(False, "--dry-run", help="only print the cost estimate"),
+    config_dir: str | None = None,
+) -> None:
+    """Run every verifier on every labeled answer (N1). Judge calls are paid: --approve."""
+    from certcascade.evalkit.estimate import ApprovalRequired
+    from certcascade.evalkit.verifier_labels import collect_verifier_labels
+    from certcascade.runtime import build_runtime
+
+    rt = build_runtime(config_dir)
+    try:
+        vids = None if verifiers == "all" else [v.strip() for v in verifiers.split(",")]
+        ds = None if datasets == "all" else [d.strip() for d in datasets.split(",")]
+        sp = [x.strip() for x in splits.split(",")]
+        est, _ = collect_verifier_labels(rt, sp, vids, dry_run=True, datasets=ds)
+        typer.echo(est.table() if est.items else "no paid verifier calls in this plan")
+        if dry_run:
+            return
+        try:
+            _, s = collect_verifier_labels(rt, sp, vids, approve, workers, datasets=ds)
+        except ApprovalRequired as e:
+            typer.echo(str(e).splitlines()[0], err=True)
+            raise typer.Exit(2) from None
+        typer.echo(f"run {s.run_id}: done={s.done} skipped={s.skipped_existing} "
+                   f"errors={s.errors} judge cost=${s.cost_usd:.4f}")
+        for v, r in sorted(s.pass_rates.items()):
+            typer.echo(f"  {v:<14} pass|wrong={r.get('wrong', 0):.1%}  "
+                       f"pass|right={r.get('right', 0):.1%}")
+        for msg in s.error_samples:
+            typer.echo(f"  error: {msg}", err=True)
+    finally:
+        rt.close()
+
+
+@app.command(name="audit-verifiers")
+def audit_verifiers(band: str = typer.Option("all", help="all | bands"),
+                    config_dir: str | None = None) -> None:
+    """Show the blind-spot audit (β, φ per family/executor/verifier/band) from the last
+    `cascade calibrate` (audit split)."""
+    from certcascade.calibration.audits import AUDIT_ALPHA
+    from certcascade.runtime import build_runtime
+
+    rt = build_runtime(config_dir)
+    try:
+        rows = rt.db.query(
+            "SELECT task_type, executor_id, verifier_id, band, n_wrong, n_wrong_passed, "
+            "n_right, n_right_failed, beta, beta_ucb, phi, ts FROM verifier_audits "
+            "ORDER BY task_type, verifier_id, executor_id, band")
+    finally:
+        rt.close()
+    if not rows:
+        typer.echo("no audits yet: run `cascade verify-labels`, then `cascade calibrate`")
+        raise typer.Exit(1)
+    typer.echo(f"Verifier audits (audit split; UCB at {1 - AUDIT_ALPHA:.0%}; ts {rows[0][11]})")
+    typer.echo("| family | verifier | executor | band | wrong | beta | beta UCB | right | phi |")
+    typer.echo("|---|---|---|---|---|---|---|---|---|")
+    for r in rows:
+        if (band == "all") != (r[3] == "all"):
+            continue
+        typer.echo(f"| {r[0]} | {r[2]} | {r[1]} | {r[3]} | {r[4]} | {r[8]:.2f} | "
+                   f"{r[9]:.2f} | {r[6]} | {r[10]:.2f} |")
+
+
 @app.command()
 def baselines(split: str = "validation", tune_split: str = "calibration",
               routellm: bool = True, config_dir: str | None = None) -> None:
@@ -205,6 +274,8 @@ def calibrate(epsilon: float | None = None, delta: float | None = None,
     typer.echo(f"guarantee {p.meta['guarantee']}: excess error <= {p.meta['epsilon']} "
                f"with prob >= 1-{p.meta['delta']} "
                f"(per family delta {p.meta['delta_per_family']:.4f})")
+    typer.echo(f"verifiers (N1): audit split n={r.n_audit}, {r.audit_cells} audit cells; "
+               f"pairings {p.meta.get('pairings') or 'none (no verifier labels)'}")
     typer.echo(f"length (N4): {p.meta.get('length_note', '-')}")
     for fam, lp in sorted(p.length.items()):
         typer.echo(f"  {fam:<9} offset={lp['offset']:+d} n={lp['n']} k={lp['k']} "
@@ -212,7 +283,8 @@ def calibrate(epsilon: float | None = None, delta: float | None = None,
                    f"  eps_len={lp['epsilon']}")
     for t, tp in sorted(p.tasks.items()):
         tag = "CERTIFIED" if tp.certified else "not certified"
-        typer.echo(f"  {t:<9} cuts={tp.cuts} n={tp.n} k={tp.k} p={tp.p_value:.4f} {tag}"
+        mode = "verify+escalate" if tp.verify else "route-only"
+        typer.echo(f"  {t:<9} cuts={tp.cuts} {mode} n={tp.n} k={tp.k} p={tp.p_value:.4f} {tag}"
                    f"{' (pooled)' if tp.pooled_into else ''}  {tp.note}")
 
 
