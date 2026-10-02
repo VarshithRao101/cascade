@@ -346,6 +346,21 @@ def evaluate_n1_cmd(resplits: int = 20, config_dir: str | None = None) -> None:
         rt.close()
 
 
+@app.command(name="simulate-n1")
+def simulate_n1_cmd(seeds: int = 20, rhos: str = "0,0.5,1", out: str = "runs/n1_sim_report.md",
+                    ) -> None:
+    """SYNTHETIC check: composed global-beta vs end-to-end N1 as miss/error correlation grows."""
+    from pathlib import Path
+
+    from certcascade.evalkit.n1_sim import format_sim, run_sim
+
+    text = format_sim(run_sim(tuple(float(r) for r in rhos.split(",")), seeds))
+    Path(out).parent.mkdir(parents=True, exist_ok=True)
+    Path(out).write_text(text + "\n", encoding="utf-8")
+    typer.echo(text)
+    typer.echo(f"saved: {out}")
+
+
 @app.command(name="evaluate-length")
 def evaluate_length_cmd(resplits: int = 20, config_dir: str | None = None) -> None:
     """N4: output tokens and accuracy per length class + validity re-splits."""

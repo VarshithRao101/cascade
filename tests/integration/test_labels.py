@@ -74,3 +74,23 @@ def test_paid_plan_requires_approval(tmp_path):
         assert rt.db.query("SELECT COUNT(*) FROM labels")[0][0] == 0  # nothing ran
     finally:
         rt.close()
+
+
+def test_verifier_labels_mock_world(rt):
+    from certcascade.evalkit.verifier_labels import collect_verifier_labels
+
+    items = _items()
+    collect_labels(rt, items, EXECS)
+    est, s = collect_verifier_labels(rt, ["train", "calibration"], items=items)
+    assert not est.paid and s.done > 0 and s.errors == 0
+    rows = rt.db.query("SELECT executor_id, verifier_id, applicable FROM verifier_labels")
+    pairs = {(r[0], r[1]) for r in rows}
+    assert ("mock-mid", "mock-agree") not in pairs  # never its own second opinion
+    assert ("mock-small", "mock-agree") in pairs and ("mock-strong", "mock-check") in pairs
+    code_agree = rt.db.query("SELECT applicable FROM verifier_labels WHERE item_id='c0' "
+                             "AND verifier_id='mock-agree'")
+    assert all(r[0] == 0 for r in code_agree)  # no answer comparison for code
+    _, again = collect_verifier_labels(rt, ["train", "calibration"], items=items)
+    assert again.done == 0 and again.skipped_existing == s.done
+    with pytest.raises(ValueError):
+        collect_verifier_labels(rt, ["test"], items=items)
