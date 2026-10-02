@@ -40,9 +40,9 @@ def build_program(question: str, answer_text: str) -> tuple[str | None, int]:
     """(program or None if not applicable, number of checks)."""
     checks = visible_checks(question)
     code = extract_code(answer_text)
-    if not checks or "def " not in code:
-        return None, len(checks)
     q_defs = _DEF.findall(question)
+    if not checks or not code.strip() or ("def " not in code and not q_defs):
+        return None, len(checks)
     if q_defs and f"def {q_defs[0]}" not in code:
         code = question + "\n" + code  # completion-style answer: prepend the signature
     return code + "\n\n" + "\n".join(checks) + "\n", len(checks)

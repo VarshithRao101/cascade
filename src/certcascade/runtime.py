@@ -40,6 +40,8 @@ def build_runtime(config_dir: str | Path | None = None, db_path: str | None = No
     default = cfg.policy.profiles["cascade"]
     registry = SqliteCellRegistry(db, default.epsilon, default.delta)
     trace = TraceCollector()
-    pipeline = Pipeline(cfg, db, build_executors(cfg), build_verifiers(cfg), registry, ledger,
-                        Pricer(cfg.prices), trace)
+    pricer = Pricer(cfg.prices)
+    executors = build_executors(cfg)
+    pipeline = Pipeline(cfg, db, executors, build_verifiers(cfg, executors, pricer), registry,
+                        ledger, pricer, trace)
     return Runtime(cfg=cfg, db=db, pipeline=pipeline, trace=trace, ledger=ledger)
