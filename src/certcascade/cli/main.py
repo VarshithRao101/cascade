@@ -65,6 +65,84 @@ def eval_(suite: str = "smoke", config_dir: str | None = None) -> None:
 
 
 @app.command()
+def data(action: str = typer.Argument("pull", help="pull | status")) -> None:
+    """Pull benchmark datasets and freeze splits (data/SPLITS.lock)."""
+    from certcascade.evalkit.datasets import DATASETS, freeze_splits, pull
+
+    for name in DATASETS:
+        if action == "pull":
+            pull(name)
+        e = freeze_splits(name)
+        typer.echo(f"{name:<14} n={e['n']:<5} {e['sizes']}  license: {e['license']}")
+
+
+@app.command()
+def labels(
+    datasets: str = "gsm8k,math500,mmlu_pro,humanevalplus,mbppplus",
+    splits: str = "train,audit,calibration,validation",
+    executors: str = "all",
+    limit: int = typer.Option(0, help="max items per dataset+split (0 = all)"),
+    workers: int = 4,
+    approve: str | None = typer.Option(None, help="approval code printed by the dry run"),
+    dry_run: bool = typer.Option(False, "--dry-run", help="only print the cost estimate"),
+    config_dir: str | None = None,
+) -> None:
+    """Collect graded answers of every executor (the label matrix). Paid plans need --approve."""
+    from certcascade.evalkit.datasets import load_split
+    from certcascade.evalkit.estimate import ApprovalRequired
+    from certcascade.evalkit.labels import collect_labels, plan_for
+    from certcascade.runtime import build_runtime
+
+    rt = build_runtime(config_dir)
+    try:
+        ex_ids = (list(rt.pipeline.executors) if executors == "all"
+                  else [e.strip() for e in executors.split(",")])
+        items = []
+        for ds_name in datasets.split(","):
+            for sp in splits.split(","):
+                its = load_split(ds_name.strip(), sp.strip())
+                items += [(sp.strip(), it) for it in (its[:limit] if limit else its)]
+        est = plan_for(rt, items, ex_ids)
+        typer.echo(est.table())
+        if dry_run:
+            return
+        try:
+            s = collect_labels(rt, items, ex_ids, approve=approve, workers=workers)
+        except ApprovalRequired as e:
+            typer.echo(str(e).splitlines()[0], err=True)
+            raise typer.Exit(2) from None
+        typer.echo(f"run {s.run_id}: done={s.done} skipped={s.skipped_existing} "
+                   f"errors={s.errors} cost=${s.cost_usd:.4f}")
+        for ex, accs in s.accuracy.items():
+            typer.echo(f"  {ex:<16} " + "  ".join(f"{d}={a:.1%}" for d, a in accs.items()))
+        for msg in s.error_samples:
+            typer.echo(f"  error: {msg}", err=True)
+    finally:
+        rt.close()
+
+
+@app.command()
+def baselines(split: str = "validation", tune_split: str = "calibration",
+              routellm: bool = True, config_dir: str | None = None) -> None:
+    """Baselines A / A0 / B from the label matrix, with bootstrap CIs."""
+    from certcascade.config.loader import load_config as _lc
+    from certcascade.core.ids import run_id as _rid
+    from certcascade.evalkit.baselines import run_baselines
+    from certcascade.storage.db import Database
+
+    cfg = _lc(config_dir)
+    db = Database(cfg.settings.db_path)
+    try:
+        out_dir = f"{cfg.settings.runs_dir}/{_rid()}_baselines"
+        out = run_baselines(db, cfg, report_split=split, tune_split=tune_split,
+                            use_routellm=routellm, out_dir=out_dir)
+        typer.echo(out["table"])
+        typer.echo(f"saved: {out_dir}/baselines.md")
+    finally:
+        db.close()
+
+
+@app.command()
 def report(run_id: str, config_dir: str | None = None) -> None:
     """Print the itemized summary of a past run."""
     from certcascade.ledger.report import format_summary, run_summary
