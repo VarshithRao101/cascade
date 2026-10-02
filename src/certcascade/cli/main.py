@@ -277,6 +277,12 @@ def calibrate(epsilon: float | None = None, delta: float | None = None,
     typer.echo(f"verifiers (N1): audit split n={r.n_audit}, {r.audit_cells} audit cells; "
                f"pairings {p.meta.get('pairings') or 'none (no verifier labels)'}")
     typer.echo(f"length (N4): {p.meta.get('length_note', '-')}")
+    sm = p.meta.get("session")
+    typer.echo("sessions (N2): " + ("not calibrated (no measured handoff drift)" if not sm else
+               f"alpha={sm['alpha']} gamma={sm['gamma_up']}/{sm['gamma_down']} "
+               f"pinned={sm['pinned']} fallback={sm['fallback_strongest']} n={sm['n']} "
+               f"mean loss={sm['mean_loss']:.3f} p={sm['p_value']:.4f} "
+               f"{'CERTIFIED' if sm['certified'] else 'not certified'} ({sm['note']})"))
     for fam, lp in sorted(p.length.items()):
         typer.echo(f"  {fam:<9} offset={lp['offset']:+d} n={lp['n']} k={lp['k']} "
                    f"p={lp['p_value']:.4f} {'CERTIFIED' if lp['certified'] else 'not certified'}"
@@ -359,6 +365,42 @@ def simulate_n1_cmd(seeds: int = 20, rhos: str = "0,0.5,1", out: str = "runs/n1_
     Path(out).write_text(text + "\n", encoding="utf-8")
     typer.echo(text)
     typer.echo(f"saved: {out}")
+
+
+@app.command(name="evaluate-n2")
+def evaluate_n2_cmd(resplits: int = 20, config_dir: str | None = None) -> None:
+    """X-N2: strong-only vs pinned vs threshold-only vs N2 hysteresis on sessions."""
+    from pathlib import Path
+
+    from certcascade.estimator import DifficultyEstimator
+    from certcascade.estimator.features import Featurizer
+    from certcascade.evalkit.calibrate_run import to_points
+    from certcascade.evalkit.matrix import executor_order, load_matrix
+    from certcascade.evalkit.n2_eval import evaluate_n2, format_n2, history_tokens
+    from certcascade.router.policy import CalibratedPolicy
+    from certcascade.runtime import build_runtime
+
+    rt = build_runtime(config_dir)
+    try:
+        art = Path(rt.cfg.settings.artifacts_dir)
+        feat = Featurizer(art / "embeddings_cache.npz")
+        est = DifficultyEstimator.load(art / "estimator.joblib", feat)
+        pol = CalibratedPolicy.load(art / "policy.json")
+        ex = executor_order(rt.cfg)
+        items = {sp: load_matrix(rt.db, [sp], ex) for sp in ("train", "calibration",
+                                                              "validation")}
+        pts = {sp: to_points(est, it) for sp, it in items.items()}
+        feat.save()
+        rep = evaluate_n2(rt.cfg, pol, rt.pipeline.flags, pts["train"], pts["calibration"],
+                          pts["validation"], history_tokens(sum(items.values(), [])), ex,
+                          pol.meta["epsilon"], resplits)
+        text = format_n2(rep)
+        out = Path(rt.cfg.settings.runs_dir) / "n2_report.md"
+        out.write_text(text + "\n", encoding="utf-8")
+        typer.echo(text)
+        typer.echo(f"saved: {out}")
+    finally:
+        rt.close()
 
 
 @app.command(name="evaluate-length")

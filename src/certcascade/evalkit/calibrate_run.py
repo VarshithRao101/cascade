@@ -124,6 +124,12 @@ def run_calibration(rt: Runtime, epsilon: float | None = None, delta: float | No
                        pairings, cfg.policy.max_escalations)
     length_note = fit_length_policy(rt, est, policy, train, cal, executors)
     policy.meta["length_note"] = length_note
+    # N2 (P5): certify session hysteresis parameters (needs a drift model; else skipped).
+    from certcascade.evalkit.n2_eval import fit_session_policy, history_tokens
+
+    sp = fit_session_policy(cfg, policy, rt.pipeline.flags, tr_pts, cal_pts,
+                            history_tokens(train + cal), executors, eps)
+    policy.meta["session"] = sp.to_meta() if sp else None
     est.save(art / "estimator.joblib")
     policy.save(art / "policy.json")
     fps = {eid: ex.fingerprint() for eid, ex in rt.pipeline.executors.items()}
