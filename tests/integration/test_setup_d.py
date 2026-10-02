@@ -72,8 +72,8 @@ def rt_d(tmp_path, monkeypatch):
     rt.close()
 
 
-def _ask(rt, text, i):
-    return rt.pipeline.handle(TaskRequest(query_id=f"d{i}", messages=[
+def _ask(rt, text, i, source="eval"):
+    return rt.pipeline.handle(TaskRequest(query_id=f"d{i}", source=source, messages=[
         Message(role="user", content=text)], meta={"answer": "x", "difficulty": 1.0}))
 
 
@@ -239,3 +239,29 @@ def test_breakeven_gates_route_to_strongest(rt_d):
     r3 = _ask(rt, "q", 42)  # gates off: both checks fail, two paid escalations
     assert r3.escalations == 2 and "verifier" in r3.cost_terms
     assert r3.cost_usd > r.cost_usd
+
+
+def test_workspace_reuse_and_invalidation(rt_d):
+    rt, policy = rt_d
+    a = _ask(rt, "q what is reuse", 50, source="cli")
+    b = _ask(rt, "q what is reuse", 51, source="cli")
+    assert b.text == a.text and b.executor_id == a.executor_id
+    assert "generation" not in b.cost_terms and b.cost_usd <= a.cost_usd
+    assert any(e.type == "workspace.hit" for e in rt.trace.events("d51"))
+    arts = rt.db.query("SELECT trust, input_hash FROM artifacts WHERE query_id='d50'")
+    assert arts and arts[-1][0] in ("verified", "delivered")
+    # a recalibration (new policy version) invalidates the cache
+    policy.tasks["math"].cuts = [c + 0.01 for c in policy.tasks["math"].cuts]
+    c = _ask(rt, "q what is reuse", 52, source="cli")
+    assert "generation" in c.cost_terms
+    rt.pipeline.flags._v["ws.reuse"] = False
+    assert "generation" in _ask(rt, "q what is reuse", 53, source="cli").cost_terms
+
+
+def test_workspace_records_rejected_attempts(rt_d):
+    rt, policy = rt_d
+    _verify_policy(rt, policy, {"mock-small": "vfail", "mock-mid": "vpass"})
+    _ask(rt, "q", 54)
+    rows = rt.db.query("SELECT trust, parent_ids FROM artifacts WHERE query_id='d54' "
+                       "ORDER BY created_at")
+    assert [r[0] for r in rows] == ["rejected", "verified"] and rows[1][1] != "[]"
