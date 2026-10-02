@@ -96,3 +96,24 @@ def test_revoked_cell_fails_safe_to_strong(rt_d):
     r = _ask(rt, "q", 3)
     assert r.executor_id == "mock-strong" and r.assurance == "certified"
     assert any(e.type == "failsafe" for e in rt.trace.events("d3"))
+
+
+def test_length_policy_applied_and_detailed_override(rt_d):
+    from certcascade.calibration.length_fit import LengthPolicy
+    from certcascade.calibration.length_fit import to_dict as ld
+
+    rt, policy = rt_d
+    policy.length = ld({"math": LengthPolicy("math", 1, True, 0.05, 0.1, 300, 2, 0.01)})
+    r = _ask(rt, "q", 10)
+    fin = [e for e in rt.trace.events("d10") if e.type == "concise.final"][0]
+    est = [e for e in rt.trace.events("d10") if e.type == "estimate"][0]
+    lc = est.data["L"]
+    expected = ["L0", "L1", "L2", "L3"][min(3, ["L0", "L1", "L2", "L3"].index(lc) + 1)]
+    assert fin.data["length_class"] == expected and "certified" in fin.data["reason"]
+    req = TaskRequest(query_id="d11", messages=[Message(role="user", content="q")],
+                      meta={"answer": "x", "difficulty": 1.0})
+    req.overrides.detailed = True
+    rt.pipeline.handle(req)
+    fin = [e for e in rt.trace.events("d11") if e.type == "concise.final"][0]
+    assert fin.data["length_class"] == "L3"
+    assert r.text

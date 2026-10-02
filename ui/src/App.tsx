@@ -5,6 +5,11 @@ import { RouteRail } from './components/RouteRail'
 import { ScoreDial } from './components/ScoreDial'
 import { chat, health, models, trace, type ChatMsg, type ChatResult, type Health, type TraceEvent } from './lib/api'
 
+function lengthOf(events?: TraceEvent[]): string | null {
+  const e = events?.find((x) => x.type === 'concise.final')
+  return e && e.data.length_class ? String(e.data.length_class) : null
+}
+
 function estimateOf(events?: TraceEvent[]): { score: number; u: number; task: string } | null {
   const e = events?.find((x) => x.type === 'estimate')
   return e ? { score: Number(e.data.score), u: Number(e.data.u), task: String(e.data.task) } : null
@@ -148,6 +153,14 @@ export default function App() {
                       <div className="mt-2.5 flex flex-wrap items-center gap-2">
                         <CertBadge ext={t.result.cascade} />
                         <TierChip tier={t.result.cascade.tier} executor={t.result.cascade.executor_id} />
+                        {lengthOf(t.events) && (
+                          <span
+                            className="num rounded-full border border-[var(--color-line)] px-2 py-0.5 text-[11px] text-[var(--color-dim)]"
+                            title="Certified answer-length class (N4)"
+                          >
+                            {lengthOf(t.events)}
+                          </span>
+                        )}
                         <CostChip usd={t.result.cascade.cost_usd} tokensIn={t.result.usage.prompt_tokens} tokensOut={t.result.usage.completion_tokens} />
                       </div>
                     </>
