@@ -124,7 +124,8 @@ class Pipeline:
         # S8 reuse (ws.reuse): identical request, same policy + executor fingerprints.
         in_hash = request_hash(req.profile, req.messages, req.overrides.detailed)
         policy_version = d[1].version if setup == "D" else f"setup-{setup}"
-        if self.flags.on("ws.reuse") and pf.action == "pass":
+        # Evaluation requests always run fresh: they measure the pipeline, not the cache.
+        if self.flags.on("ws.reuse") and pf.action == "pass" and req.source != "eval":
             fps = {eid: ex.fingerprint() for eid, ex in self.executors.items()}
             hit = self.workspace.lookup(in_hash, policy_version, fps)
             if hit is not None:
@@ -373,8 +374,9 @@ class Pipeline:
                                         else "rejected", trust_i == "verified",
                                         [parent] if parent else [])
             stored += parent is not None
-        tr.event(q, "stage.end", "S8", artifacts=stored,
-                 trust=[a[2] for a in attempts]) if stored else \
+        if stored:
+            tr.event(q, "stage.end", "S8", artifacts=stored, trust=[a[2] for a in attempts])
+        else:
             tr.event(q, "stage.skip", "S8", reason="workspace off (log_content=false)")
         resp = CascadeResponse(
             query_id=q, text=result.text, assurance=assurance,
