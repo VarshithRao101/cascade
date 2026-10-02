@@ -62,3 +62,47 @@ def clopper_pearson_lcb(k: int, n: int, alpha: float) -> float:
 def certify(k: int, n: int, epsilon: float, delta: float) -> tuple[bool, float]:
     p = p_value(k, n, epsilon)
     return p <= delta, p
+
+
+# ---------------------------------------------------------------- bounded losses (N2, P5)
+# Session losses are means over turns, in [0, 1] but not binary, so the exact binomial test
+# does not apply. Two valid p-values for H0: E[loss] > ε, combined by Bonferroni.
+
+def _h1(a: float, b: float) -> float:
+    a = min(max(a, 1e-12), 1 - 1e-12)
+    return a * math.log(a / b) + (1 - a) * math.log((1 - a) / (1 - b))
+
+
+def hb_p_value(losses: list[float], epsilon: float) -> float:
+    """Hoeffding–Bentkus p-value (Bates et al. 2021, RCPS), valid for losses in [0, 1]."""
+    n = len(losses)
+    if n == 0:
+        return 1.0
+    r = sum(losses) / n
+    hoeffding = math.exp(-n * _h1(min(r, epsilon), epsilon))
+    bentkus = math.e * binom_cdf(math.ceil(n * r), n, epsilon)
+    return min(1.0, hoeffding, bentkus)
+
+
+def wsr_p_value(losses: list[float], epsilon: float, delta: float = 0.1) -> float:
+    """Waudby-Smith–Ramdas betting p-value (anytime-valid): capital
+    K_t = Π (1 + λ_i (ε - x_i)) is a nonnegative supermartingale under H0: E[x] >= ε, so
+    p = 1 / max_t K_t (Ville). λ_i is predictable (uses x_1..x_{i-1} only)."""
+    n = len(losses)
+    if n == 0:
+        return 1.0
+    cap, best, mean, var = 1.0, 1.0, 0.5 * epsilon, 0.25
+    lam_max = 0.75 / (1.0 - epsilon)
+    for i, x in enumerate(losses, 1):
+        lam = min(lam_max, math.sqrt(2 * math.log(1 / delta) / (n * max(var, 1e-6))))
+        cap *= 1.0 + lam * (epsilon - x)
+        best = max(best, cap)
+        mean_new = mean + (x - mean) / (i + 1)
+        var = var + ((x - mean) * (x - mean_new) - var) / (i + 1)
+        mean = mean_new
+    return min(1.0, 1.0 / best)
+
+
+def bounded_p_value(losses: list[float], epsilon: float, delta: float = 0.1) -> float:
+    """min of HB and WSR, Bonferroni-corrected (x2): valid whichever is tighter."""
+    return min(1.0, 2.0 * min(hb_p_value(losses, epsilon), wsr_p_value(losses, epsilon, delta)))
