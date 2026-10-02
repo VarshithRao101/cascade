@@ -51,10 +51,11 @@ class Outcome:
     entry: int  # index of the executor the router picked first
 
 
-def simulate(p: CalPoint, pol: TaskPolicy) -> Outcome:
+def simulate(p: CalPoint, pol: TaskPolicy, entry: int | None = None) -> Outcome:
     """Replay one item through route -> generate -> verify -> accept/escalate using its
-    labels (exact replay; the online pipeline applies the same rule)."""
-    i, _ = pol.route(p.score, p.uncertainty)
+    labels (exact replay; the online pipeline applies the same rule). `entry` overrides
+    the routed entry executor (used to precompute per-entry outcomes)."""
+    i = pol.route(p.score, p.uncertainty)[0] if entry is None else entry
     entry, cost, esc = i, 0.0, 0
     while True:
         ex = pol.executors[i]
@@ -100,6 +101,41 @@ def candidate_cuts(n_exec: int, step: float = GRID_STEP) -> list[tuple[float, ..
     return list(itertools.combinations_with_replacement(grid, n_exec - 1))
 
 
+def _fast_evaluator(points: Sequence[CalPoint], mk, executors: list[str]):
+    """c=(cuts, verify) -> (k losses, mean cost), identical to evaluate_policy(points, mk(c))."""
+    E = len(executors)
+    tables: dict[bool, list[list[tuple[int, float]]]] = {}
+    routes: dict[tuple, list[int]] = {}
+
+    def table(verify: bool) -> list[list[tuple[int, float]]]:
+        if verify not in tables:
+            pol = mk(((0.0,) * (E - 1), verify))
+            strongest = executors[-1]
+            rows = []
+            for p in points:
+                row = []
+                for i in range(E):
+                    o = simulate(p, pol, i)
+                    row.append((_loss(p, o.executor, strongest, pol.guarantee), o.cost))
+                rows.append(row)
+            tables[verify] = rows
+        return tables[verify]
+
+    def evaluate(c) -> tuple[int, float]:
+        cuts, verify = c
+        if cuts not in routes:
+            probe = mk((cuts, False))
+            routes[cuts] = [probe.route(p.score, p.uncertainty)[0] for p in points]
+        t = table(verify)
+        k = cost = 0.0
+        for row, i in zip(t, routes[cuts], strict=True):
+            k += row[i][0]
+            cost += row[i][1]
+        return int(k), (cost / len(points) if points else 0.0)
+
+    return evaluate
+
+
 def calibrate_family(train: Sequence[CalPoint], cal: Sequence[CalPoint], executors: list[str],
                      epsilon: float, delta_family: float, guarantee: str = "G-rel",
                      margin: bool = True, task_type: str = "?",
@@ -118,13 +154,16 @@ def calibrate_family(train: Sequence[CalPoint], cal: Sequence[CalPoint], executo
 
     modes = [False, True] if pairing and max_escalations >= 1 else [False]
     cands = [(c, v) for c in candidate_cuts(len(executors)) for v in modes]
+    # Outcomes depend only on (entry executor, mode), so precompute them once per point;
+    # a candidate then costs one routing pass (same numbers as evaluate_policy).
+    tr_eval, cal_eval = _fast_evaluator(train, mk, executors), _fast_evaluator(cal, mk, executors)
     # Conservative -> permissive, ordered on TRAIN only (never on calibration data).
-    order = sorted(cands, key=lambda c: (-evaluate_policy(train, mk(c))[1], c))
+    order = sorted(cands, key=lambda c: (-tr_eval(c)[1], c))
     n = len(cal)
     cache: dict[tuple, tuple[int, float]] = {}
 
     def p_of(c) -> float:
-        k, cost, _ = evaluate_policy(cal, mk(c))
+        k, cost = cal_eval(c)
         cache[c] = (k, cost)
         return p_value(k, n, epsilon)
 
