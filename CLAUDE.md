@@ -1,0 +1,48 @@
+# CASCADE — Project Context (read first, every session)
+
+Next, read [docs/00_INDEX.md](docs/00_INDEX.md). For the conversation history so far, read [docs/20_SESSION_LOG.md](docs/20_SESSION_LOG.md).
+
+## What this project is
+CASCADE is a risk-controlled orchestration layer for LLMs. It scores each query 0–10, routes it to the cheapest adequate executor (rules, solver, local model, mid API model, or strong API model), verifies the answer, escalates when needed, and keeps answers concise. Its purpose is **research + patent first, product second**.
+
+**Lead novelty (N5): Self-Healing Risk Certificates.** The error guarantee is split into cells. A cell is revoked automatically whenever something changes: a model swap, a verifier change, a router self-update, or drift. Traffic in a revoked cell is routed one tier up, so quality never silently degrades and cost absorbs the uncertainty. Recertification costs labels in proportion to how many answers actually changed.
+**Enablers:**
+- N1: verifier-aware, tier-conditional certificate
+- N2: session-level hysteresis switching
+- N3: a single calibration lattice across executors
+- N4: brevity with a risk guarantee
+
+The details are in [docs/03_NOVELTY.md](docs/03_NOVELTY.md).
+
+## Deliverables
+1. A pip-installable Python package (`certcascade`, CLI `cascade`) that runs against API models or local models (Ollama/vLLM on the lab GPU).
+2. An OpenAI-compatible endpoint (`model="cascade"`).
+3. An MCP server, so Claude Code, Antigravity, and other agents can call CASCADE.
+4. A local animated chat UI in a gold/black/gray theme. The user pastes an API key there and every request goes through CASCADE.
+
+## Current status
+- 2026-10-02: novelty search done; N1–N5 approved; all planning docs written.
+- **No code exists yet.** The next step is Phase P0 (scaffold), which waits for the user's go-ahead. See [docs/13_ROADMAP.md](docs/13_ROADMAP.md).
+
+## Hard rules (never break)
+- Never claim savings, accuracy, novelty, or energy without measuring them. Label estimates. Report negative results.
+- Count every cost: router, estimator, verifier, retries, escalations, history re-sending, cache loss, and energy.
+- Never read, print, or commit `.env` files or keys. Keys come from env/keyring only.
+- Keep the repo **private** until a patent attorney clears public release ([docs/17_IP_AND_PUBLICATION.md](docs/17_IP_AND_PUBLICATION.md)).
+- Every novelty component sits behind an ablation flag and must show a measured gain, or it gets cut.
+- Freeze test sets before any tuning. Tune on validation only.
+- There is no API budget cap, but the ledger is mandatory. Do a dry-run cost estimate and ask the user before long or paid jobs.
+- Never hardcode model names. They come from `config/models.yaml`.
+- Run model-written code only through the isolated runner ([docs/22_SECURITY_AND_KEYS.md](docs/22_SECURITY_AND_KEYS.md)).
+- When a decision changes, update [docs/15_DECISIONS.md](docs/15_DECISIONS.md) and the affected docs in the same step.
+
+## Environment
+- Dev laptop: Windows 11, system Python 3.13.13 (the plan is a 3.11 or 3.12 venv), NVIDIA RTX 3050 Laptop with 4 GB, no Docker, not yet a git repo.
+- Lab GPU: specs not yet known ([docs/19_OPEN_QUESTIONS.md](docs/19_OPEN_QUESTIONS.md)).
+- API access: a third-party aggregator key with many models. The user will provide it after the build.
+
+## The user
+- Owner of the project, aiming for a patent and a paper.
+- Prefers planning before building, and reusing existing open-source work (about 70% pulled) over writing from scratch.
+- Will contact original authors personally for attribution.
+- Wants concise answers unless the problem is hard.

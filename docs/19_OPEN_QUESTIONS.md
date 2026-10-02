@@ -1,0 +1,33 @@
+# 19 — Open Questions
+
+When answered, write the answer here with the date and add a decision in [15](15_DECISIONS.md).
+
+## Blocking P0
+| ID | Question | Proposed default | Status |
+|---|---|---|---|
+| Q1 | OK to `git init` this folder? | Yes; remote = private repo github.com/VarshithRao101/cascade, auto-synced by scripts/autosync.py (push only while private) | ANSWERED 2026-10-02 |
+| Q2 | Python version for the venv | 3.13 (the 3.12 install on the laptop is broken; Store Python 3.13.13 works) | ANSWERED 2026-10-02 (owner: "your wish") |
+| Q3 | Distribution name on PyPI | `certcascade` (free on PyPI 2026-10-02; `cascade`, `cascade-orchestrator`, `cascade-llm`, `cascade-ai`, `llm-cascade` are taken). Import `certcascade`, CLI `cascade` | ANSWERED 2026-10-02 |
+
+## Blocking P1
+| ID | Question | Proposed default | Status |
+|---|---|---|---|
+| Q4 | Aggregator details: provider name, OpenAI-compatible base URL, model list, prices, rate limits | Owner provides after P0 | OPEN |
+| Q5 | Which models for T2/T3 (and sub-tiers)? | Choose from the aggregator list: 2 mid + 1–2 strong from different families (helps N1 decorrelation) | OPEN |
+| Q6 | Laptop T1 model for development (4 GB VRAM) | A 1–3B instruct model at 4-bit through Ollama | OPEN |
+| Q7 | Guarantee type: G-rel (vs strong-only) as headline? Abstain / LOW-ASSURANCE allowed? | G-rel headline, G-abs reported, LOW-ASSURANCE allowed (D-013) | OPEN |
+| Q8 | ε/δ defaults per task type, or measure first? | Measure first; start ε=0.05, δ=0.1 for the experiments | OPEN |
+| Q9 | Add harder datasets (D-014)? | Yes | OPEN |
+
+## Later
+| ID | Question | Status |
+|---|---|---|
+| Q10 | Lab GPU: model(s), VRAM, RAM, OS, admin rights, Docker, internet access, allowed run times | OPEN |
+| Q11 | Wall power meter available in the lab? | OPEN |
+| Q12 | UI tech OK (D-012)? Desktop wrapper (Tauri) wanted? Android APK still wanted? | OPEN |
+| Q13 | Who labels open-ended audits: strong-model reference, the owner, or classmates? | OPEN |
+| Q14 | Is there an academic advisor / co-author? (affects authorship, lab access, venue) | OPEN |
+| Q15 | Target venue and deadline preference | OPEN |
+| Q16 | Patent attorney: timing and jurisdiction preference | OPEN |
+| Q17 | Isolation for code verifiers (D-009): OK with the subprocess runner on Windows, or install WSL2? | OPEN |
+| Q18 | Electricity price and GPU amortization assumptions for the cost model | OPEN |

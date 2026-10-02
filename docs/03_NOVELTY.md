@@ -1,0 +1,165 @@
+# 03 — Novelty Points N1–N5
+
+The search was done on 2026-10-02. Prior-art links are in [04_PRIOR_ART.md](04_PRIOR_ART.md), formal definitions in [08_MATH_AND_CALIBRATION.md](08_MATH_AND_CALIBRATION.md), and where each point lives in the system in [05_NOVELTY_SYSTEM_MAP.md](05_NOVELTY_SYSTEM_MAP.md).
+
+## Summary and ratings
+Ratings are an informed judgment from 2026-10-02, not measurements. The scale is 0–10.
+
+| ID | Name | Role | Novelty | Provable | Patent | Paper | Scoop risk | Overall |
+|---|---|---|---|---|---|---|---|---|
+| **N5** | Self-Healing Risk Certificates | **Lead** | 7.5 | 7 | 7 | 8 | Med–High | **7.5** |
+| N1 | Verifier-aware, tier-conditional certificate | Enabler | 6 | 8 | 5 | 7 | High | 6.5 |
+| N2 | Session-level risk control with calibrated hysteresis | Enabler | 7 | 6 | 6 | 7 | Medium | 6.5 |
+| N3 | Unified risk lattice across executors | Support | 4 | 8 | 3 | 4 | Low | 4.5 |
+| N4 | Risk-controlled brevity | Support | 6 | 6 | 4 | 6 | Medium | 5.5 |
+| — | Owner's base idea (0–10 score, decimal sub-tier, concise answers) | Feature | 2 | — | — | — | — | Product value 8 |
+
+Overall project novelty: **about 6.5–7/10**. That is publishable at a solid venue if executed well; it is not field-changing. It goes up with speed, a clean N5 theorem, and a live model-swap demo.
+
+---
+
+## N5 — Self-Healing Risk Certificates (LEAD)
+
+**One line:** Error guarantees for routed LLM systems should not be calibrate-once snapshots. CASCADE splits the guarantee into cells, revokes a cell automatically when anything it depends on changes, routes revoked traffic one tier up (fail-safe), and recertifies at a label cost proportional to the number of answers that actually changed.
+
+**The problem (the gap)**
+- Conformal routing and cascades (Conformal Cascade, RouteNLP, Conformal LLM Routing, BalanceRAG, PriceCheck) calibrate once and assume exchangeability. RouteNLP reports violations of up to 8.1% against a 5% target under shift.
+- In practice, models change behind the same name (provider updates, aggregator substitution). Routers self-update, verifiers are models that change too, and traffic drifts.
+- "Cheap Verifiers, Large Blind Spots" (2026-09) shows a cascade's own metrics read a flat 3% while true error rises to 32%. Its conclusion is that reliability *cannot be read from the cascade's own verifier*. It offers no fix.
+- "No Universal Signal…" (2026-08) shows that per-sample regressions after a model update cannot be predicted reliably from signals.
+- DRS (2026-09) handles drift with sliding windows and shadow audits, but gives **regret** bounds, not a risk certificate, and it discards old evidence instead of carrying it over.
+- Anytime-valid CRC (2026-02) and CSA (2026-05) give the statistical tools, but they assume a continuing label stream and say nothing about routing or model swaps.
+
+**Mechanism**
+1. **Cells.** A cell is c = (task_type, executor/model, verifier, score band). Each cell holds a certificate: ε, δ, the evidence (n, k), the threshold, the fingerprint of every dependency, and a state in {CERTIFIED, PROVISIONAL, REVOKED, UNCERTIFIED}.
+2. **Change detection.** These events trigger revocation:
+   - (a) a model fingerprint change, detected by canary prompts at temperature 0 plus provider-reported version fields;
+   - (b) a verifier version change;
+   - (c) a router or strategy-memory update;
+   - (d) a price or config change that affects routing;
+   - (e) an **e-process alarm** on audited delivered error;
+   - (f) a label-free drift signal (score distribution, escalation rate, verifier pass rate). This only triggers an audit, never a revocation by itself.
+3. **Revocation.** Only the dependent cells are revoked. This is localized by the cell's dependency fingerprints.
+4. **Fail-safe routing.** Traffic that would land in a REVOKED cell goes to the nearest CERTIFIED cell above it (tier+1, or a stronger verifier). If nothing certified exists, the answer is delivered with a LOW-ASSURANCE tag or the system abstains, depending on policy. Quality is protected and cost temporarily rises. The ledger records this cost under `failsafe_overhead`.
+5. **Recertification by replay and carry-over.** Replay the stored calibration prompts on the changed component.
+   - Where the new answer is equivalent to the old one (exact match or task-specific equivalence: numeric equality for math, same choice for multiple choice, same test outcomes for code), the old correctness label is **carried over at no labeling cost**. This is exact for tasks whose correctness is a function of the answer.
+   - Only the **flip set** needs new labels.
+6. **Targeted audits.** An external audit budget (ground truth, the strong reference, or a human) is allocated to the cells with the highest blind-spot uncertainty and traffic share. This is the exogenous signal that gets around the "Cheap Verifiers" conservation law.
+7. **Gated self-improvement.** Router and strategy-memory updates are proposed, shadow-evaluated, and applied only if a high-confidence test shows each affected cell stays ≤ ε. Otherwise they are rolled back.
+
+**Formal target** (details in [08](08_MATH_AND_CALIBRATION.md) §7):
+- **Theorem A (time-uniform validity):** P(∃t: delivered error of any CERTIFIED cell > ε) ≤ δ, under (i) exchangeability within the epochs between change events and (ii) every change being either announced or caught by fingerprint or e-process within bounded delay.
+- **Lemma B (carry-over exactness):** If correctness is a deterministic function of (query, answer) and the answers are equivalent, the labels are identical.
+- **Proposition C (cost):** Expected recertification labels = |flip set| + audit budget, which is O(f·n + log(1/δ)/ε) instead of O(n) for full recalibration.
+
+**Experiment** (E1–E6 in [11](11_DATA_AND_EVALUATION.md)):
+- Inject change events mid-stream: a model version swap, a quantization change, a verifier swap, traffic drift, a router self-update, and silent aggregator substitution.
+- Compare against: a static certificate, a sliding-window recalibration (DRS-like), full recalibration (oracle cost), and no-certificate cascades.
+- Plot delivered error over time, time to revocation, fail-safe cost, and labels spent.
+
+**Ablations:**
+- `n5.carry_over=false`: forces full relabeling, to measure what carry-over saves.
+- `n5.failsafe=false`: keeps routing to revoked cells, to measure the violations it prevents.
+- `n5.audit=uniform`: uniform audit allocation instead of blind-spot-targeted.
+- `n5.fingerprint=false`: relies on the e-process only, to measure detection delay.
+
+**Kill criterion:** If carry-over saves less than about 30% of labels on realistic model updates (flip rates turn out large) **and** fail-safe routing costs more than full recalibration over a realistic horizon, the N5 contribution is reduced to the monitoring framework and we report that honestly.
+
+**Patent angle (draft for the attorney):** A method in which a processor maintains per-cell risk certificates with dependency fingerprints; detects a change event; revokes the dependent cells; reroutes queries mapped to revoked cells to a certified higher-tier executor; replays stored calibration inputs on the changed component; reuses prior correctness labels for equivalent outputs; requests labels only for non-equivalent outputs and for audit-allocated samples; and reissues certificates when an exact binomial / e-value test passes. Technical effect: fewer labeling and compute operations, with continuous reliability.
+
+**Scoop watch:** Re-check arXiv for "certificate", "recertification", "model update" + "routing" before P6 and before submission.
+
+---
+
+## N1 — Verifier-aware, tier-conditional certificate (ENABLER)
+
+**One line:** The acceptance test and the certificate account for the verifier's miss rate β, measured separately per (generator tier, verifier, score band). Each tier is paired with the verifier that minimizes correlated misses.
+
+**Gap**
+- "Cheap Verifiers" measures β and finds it rises from 0.12 to 0.55 as the student model gets stronger, but builds no guarantee on it.
+- "Partially Correlated Verifier Cascades" models correlated misses theoretically, with no calibration procedure.
+- **PriceCheck (2026-09-27)** certifies selective risk using "leak" (false-agree) rates of label-free checks. However:
+  - it prices checks globally, not conditioned on the generator tier;
+  - it does no model routing or escalation across tiers;
+  - it handles single turns only;
+  - its composition assumes stages are conditionally independent, a cost its authors acknowledge.
+- Conformal Cascade uses no verifier at all.
+
+**Mechanism**
+- **Audit split.** For each (tier t, verifier v, band b), estimate β(t,v,b) = P(pass | wrong) and φ(t,v,b) = P(fail | correct), with exact confidence intervals.
+- **Pairing.** Pick the verifier for each tier to minimize β at the given cost. Prefer verifiers from a different model family or of a different kind (solver, tests, retrieval) to decorrelate misses.
+- **End-to-end certification.** Delivered error is certified on the full pipeline (generator → verifier → accept rule) using labeled calibration data. Correlation is therefore captured empirically, with no independence assumption. β is used for verifier selection, acceptance thresholds, audit allocation (N5), and online estimates of delivered error.
+
+**Experiment:**
+- Naive verifier-gated cascade (darrshangovender-style) vs PriceCheck-style global leak vs N1.
+- Measure delivered error against ε, coverage at cheap tiers, and β heterogeneity across tiers.
+
+**Ablations:** `n1.tier_conditional=false` (global β), `n1.pairing=false` (fixed verifier).
+
+**Kill criterion:** If β does not vary across tiers in our setting and the global-leak version matches N1, then N1 collapses into PriceCheck. We cite it and keep N1 only as an engineering component.
+
+---
+
+## N2 — Session-level risk control with calibrated hysteresis (ENABLER)
+
+**One line:** In a conversation, the model chosen at the start uses entry boundaries. Later switches use separate up/down boundaries whose hysteresis gap is calibrated from measured handoff drift and cache loss, so the per-turn certificate also holds after switches.
+
+**Gap**
+- MTRouter optimizes multi-turn cost with no guarantee.
+- The switch-matrix paper and Handoff Tax measure drift but build no guarantee.
+- Session pinning is a heuristic.
+- SWRouter does window routing.
+- No work we found certifies per-turn risk with switch-aware boundaries.
+
+**Mechanism**
+- Smoothed session score s̄_t.
+- Switch up when s̄_t > b_k + γ_up; switch down when s̄_t < b_k − γ_down.
+- γ is calibrated from the switch matrix (prefix influence × suffix susceptibility) and from cache-loss cost.
+- Switches use a compact handoff summary, sized to the smallest context window among candidates, and its tokens are charged to the ledger.
+- Calibration units are **sessions**, not turns, to respect within-session dependence.
+
+**Experiment:** Multi-turn sets (CoQA, Multi-IF, MT-Bench-101-style). Compare against MTRouter, threshold-only switching, pinned sessions, and no-switch. Measure per-turn violation, switches per session, net cost, and drift.
+
+**Ablations:** `n2.hysteresis=false` (γ=0), `n2.handoff_summary=false` (full history).
+
+**Kill criterion:** If calibrated γ gives no gain over pinned sessions at equal risk, N2 becomes a measurement section, not a claim.
+
+---
+
+## N3 — Unified risk lattice across executors (SUPPORT)
+
+**One line:** Thresholds for the solver, retrieval, local model, mid tier, and strong tier are calibrated jointly as one lattice of operating points, using fixed-sequence LTT. Exact solver results carry an audited β≈0 and short-circuit the cascade.
+
+**Gap:** BalanceRAG does this jointly for two branches (LLM-only, RAG). We extend it to K heterogeneous executors with escalation and verification.
+
+**Ablation:** `n3.joint=false` (per-stage calibration). **Kill criterion:** no coverage gain → fold into engineering.
+
+---
+
+## N4 — Risk-controlled brevity (SUPPORT)
+
+**One line:** The estimator proposes a length class L0–L3. The system delivers the **shortest class whose certified omission/error risk is ≤ ε_len**, and longer only when that certificate fails. The truncation guard continues generation when `finish_reason=length`.
+
+**Gap:** R2-Router selects model and length budget jointly, without any risk guarantee. Chain of Draft and TALE compress reasoning without certification.
+
+**Ablation:** `n4.risk_length=false` (heuristic length class). **Kill criterion:** if omission labels prove unreliable (low agreement between labelers), report it as a limitation and keep the length policy as a feature.
+
+---
+
+## The owner's base idea, as a feature
+- Score s ∈ [0,10] with uncertainty u.
+- Bands normal / medium / hard map to tiers T1 / T2 / T3, with calibrated boundaries b1 < b2.
+- **Sub-tier decimals:** within a tier, finer calibrated cut points pick between models of that tier (e.g. 2.35 → T1a, 2.65 → T1b). These cut points are cell boundaries, so the decimal idea becomes part of N5's cell structure and N2's switching boundaries.
+- Concise answers come from N4.
+
+## Rejected or deferred candidates
+These were considered during the search and found taken or too crowded:
+- label-free judge accuracy (Dawid–Skene / judgepanel);
+- anytime-valid monitoring alone;
+- budget-split risk across agent steps (trajectory-risk certification);
+- per-query precision routing (MoBiQuant, token-level);
+- context-selection routing (SWRouter, DyCP);
+- "strong decides, cheap explains" (close to LLM Shepherding);
+- conformal off-policy routing (COPP, BaRP).
+
+These could become extensions later; they are not claims.

@@ -1,0 +1,45 @@
+# 20 — Session Log
+
+Append one entry per working session: what was done, what was decided, what comes next.
+
+## Session 1 — 2026-10-02 — Planning, novelty search, documentation
+
+**Context.** The owner is starting two separate projects. This one is CASCADE (the other is unrelated). The owner supplied two source specs, summarized in [23](23_ORIGINAL_SPECS.md), and asked to plan before building.
+
+**1. Spec review.** Summarized the spec. Flagged these issues:
+- the break-even gate was placed after the estimator (fixed: S3a/S3b);
+- "error among delivered answers ≤ ε" is infeasible without abstention or a relative definition (proposed G-rel);
+- doc 2's risk math was invalid (Hoeffding + argmin over many thresholds, so we switch to LTT + exact binomial);
+- the verifier blind-spot definition was inconsistent between the docs (fixed to P(pass | wrong));
+- label cost (running all tiers) is the biggest cost driver;
+- benchmark saturation (add harder sets);
+- Windows sandbox limits.
+
+Environment found: Windows 11, Python 3.13.13, RTX 3050 Laptop 4 GB, no Docker, empty folder.
+
+**2. Owner clarifications.**
+- The API comes from a third-party aggregator key with many models, provided after the build. No budget cap.
+- The software should be pip-installable and runnable against a big local model on the lab GPU.
+- Interfaces: an MCP/connector for Claude Code, Antigravity, and others; plus its own animated gold/black/gray UI (chat; the user pastes an API key; all requests go through CASCADE).
+- The owner said no sandbox is needed.
+- Core idea as the owner described it: a 1–10 score maps to normal/medium/hard, decimals (2.35 vs 2.65) pick the model within a tier; context window, internal process, and error handling are the intended novelty; answers are concise unless the question is hard.
+- Pull existing repos and datasets (about 70% automated).
+- Purpose: patent + paper. Check novelty first.
+
+**3. Novelty search, round 1** (about 30 queries). The base architecture is not novel; every component has 2025–2026 prior art. Proposed N1 (verifier-aware certificate), N2 (session hysteresis), N3 (executor lattice), N4 (risk-controlled brevity). The owner accepted these.
+
+**4. Novelty search, round 2** (the owner asked for one "ultra strongest" untouched gap).
+- Rejected or crowded: label-free judge accuracy, agent risk budgets, precision routing, context routing, strong-decides/cheap-explains, off-policy routing.
+- Found PriceCheck (2026-09-27), which overlaps N1, and DRS (2026-09), which neighbors N5.
+- Proposed **N5, Self-Healing Risk Certificates**.
+
+**5. Ratings.**
+- Base idea: 2/10 novelty (8/10 as a product).
+- N5: 7.5. N1: 6.5. N2: 6.5. N4: 5.5. N3: 4.5. Overall: about 6.5–7.
+- Recommendation: N5 leads, with N1 and N2 as enablers. **The owner agreed.**
+
+**6. Documentation.** Created CLAUDE.md, README.md, and docs 00–23 plus failure_mining.md. Computed calibration sample sizes: ε=0.05, δ=0.1 needs about 290 labels per cell (exact) vs about 2,320 (Hoeffding).
+
+**Decisions:** D-001 … D-018 ([15](15_DECISIONS.md)).
+**Open:** Q1–Q18 ([19](19_OPEN_QUESTIONS.md)). P0 is blocked on Q1–Q3.
+**Next:** the owner reviews the docs, answers Q1–Q3, and approves P0. Then build P0 exactly per [13](13_ROADMAP.md).
