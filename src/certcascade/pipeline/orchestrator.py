@@ -36,6 +36,10 @@ from certcascade.pipeline.trace import TraceCollector
 from certcascade.storage.db import Database
 
 MAX_CONTINUATIONS = 3
+CONTINUE_PROMPT = (
+    "Continue exactly where you stopped. Do not repeat anything already written, "
+    "do not add a preamble."
+)
 
 
 class Pipeline:
@@ -160,10 +164,13 @@ class Pipeline:
         result: ExecResult | None = None
         for i in range(MAX_CONTINUATIONS + 1):
             meta = dict(task.meta)
+            msgs = task.messages
             if i > 0:
                 meta.update(continuation=True, continuation_done=len(text))
+                msgs = [*task.messages, Message(role="assistant", content=text),
+                        Message(role="user", content=CONTINUE_PROMPT)]
             self.trace.event(task.query_id, "exec.start", "S6", executor=executor_id, round=i)
-            result = ex.run(task.model_copy(update={"meta": meta}))
+            result = ex.run(task.model_copy(update={"meta": meta, "messages": msgs}))
             text += result.text
             cost = self.pricer.cost(executor_id, result.tokens_in, result.tokens_out,
                                     result.cached_tokens)
