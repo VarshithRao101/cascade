@@ -64,3 +64,12 @@ CREATE TABLE IF NOT EXISTS turns (
 
 CREATE TABLE IF NOT EXISTS length_audits (
   query_id TEXT, length_class TEXT, omission INT, correct INT, labeler TEXT);
+
+-- Label matrix (P1): every executor's graded answer on every non-test item (docs/11 §3).
+CREATE TABLE IF NOT EXISTS labels (
+  item_id TEXT, dataset TEXT, split TEXT, executor_id TEXT, model_fingerprint TEXT,
+  prompt_hash TEXT, sample INT, text TEXT, extracted TEXT, correct INT, tokens_in INT,
+  tokens_out INT, cached_tokens INT, cost_usd REAL, latency_ms REAL, finish_reason TEXT,
+  rounds INT, run_id TEXT, ts TEXT,
+  PRIMARY KEY (item_id, executor_id, prompt_hash, sample));
+CREATE INDEX IF NOT EXISTS ix_labels_exec ON labels(executor_id, dataset, split);

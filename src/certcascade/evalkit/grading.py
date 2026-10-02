@@ -94,6 +94,18 @@ def grade_code(text: str, item: Item, timeout_s: float = 15.0) -> tuple[bool, st
     return res.ok, status
 
 
+def reference_response(item: Item) -> str:
+    """The dataset's own answer, formatted the way a model is asked to answer. Used for
+    grader sanity checks and as the mock executor's 'correct' output."""
+    if item.grading == "math_expr":
+        return "$" + chr(92) + "boxed{" + item.answer + "}$"
+    if item.grading == "mc":
+        return f"Answer: {item.answer}"
+    if item.grading == "code_tests":
+        return "```python\n" + item.answer + "\n```"
+    return f"Answer: {item.answer}"
+
+
 def grade(item: Item, text: str) -> tuple[bool, str | None]:
     if item.grading == "numeric":
         return grade_numeric(text, item.answer)
