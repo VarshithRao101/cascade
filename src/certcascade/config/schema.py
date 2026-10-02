@@ -166,12 +166,13 @@ class CascadeConfig(_Strict):
 
     @model_validator(mode="after")
     def _cross_checks(self) -> CascadeConfig:
-        missing = [sm.id for _, sm in self.models.all_submodels() if sm.id not in self.prices.models]
+        ids = {sm.id for _, sm in self.models.all_submodels()}
+        missing = sorted(i for i in ids if i not in self.prices.models)
         if missing:
-            raise ValueError(f"prices.yaml has no entry for submodels {missing} (unknown price → refuse)")
+            raise ValueError(f"prices.yaml has no entry for submodels {missing} (refusing)")
         if self.policy.strong_tier not in self.models.tiers:
-            raise ValueError(f"policy.strong_tier {self.policy.strong_tier} not defined in models.yaml")
-        unknown = [k for k in self.verifiers.pairing if k not in {s.id for _, s in self.models.all_submodels()}]
+            raise ValueError(f"policy.strong_tier {self.policy.strong_tier} not in models.yaml")
+        unknown = [k for k in self.verifiers.pairing if k not in ids]
         if unknown:
             raise ValueError(f"verifiers.pairing references unknown submodels {unknown}")
         return self
