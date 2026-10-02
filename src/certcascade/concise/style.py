@@ -1,6 +1,8 @@
-"""Shared pre-prompt and style profiles (spec doc 1 §8; docs/23). N4 length policy lands in P3."""
+"""Shared pre-prompt and style profiles (spec doc 1 §8; docs/23)."""
 
 from __future__ import annotations
+
+from certcascade.concise.length_policy import INSTRUCTION
 
 SHARED_PREPROMPT = (
     "Answer in the shortest natural, human-sounding form that is fully correct and complete. "
@@ -14,5 +16,11 @@ DETAILED_PREPROMPT = (
 )
 
 
-def system_prompt(detailed: bool) -> str:
-    return DETAILED_PREPROMPT if detailed else SHARED_PREPROMPT
+def system_prompt(detailed: bool, length_class: str | None = None) -> str:
+    """`detailed` (user override) wins; otherwise the shared pre-prompt plus the chosen
+    length class instruction (if any)."""
+    if detailed:
+        return f"{DETAILED_PREPROMPT}\n{INSTRUCTION['L3']}"
+    if length_class:
+        return f"{SHARED_PREPROMPT}\n{INSTRUCTION[length_class]}"
+    return SHARED_PREPROMPT

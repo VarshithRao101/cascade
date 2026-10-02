@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 
+from certcascade.concise.length_policy import INSTRUCTION
 from certcascade.concise.style import SHARED_PREPROMPT
 from certcascade.core.ids import sha
 from certcascade.core.types import Message
@@ -23,6 +24,16 @@ FORMAT = {
 TEMPLATE_HASH = sha(json.dumps({"pre": SHARED_PREPROMPT, "fmt": FORMAT}, sort_keys=True))
 
 
-def build_messages(item: Item) -> list[Message]:
+def template_hash(length_class: str | None = None) -> str:
+    """Hash of the exact prompt template; labels made with different templates never mix."""
+    if length_class is None:
+        return TEMPLATE_HASH
+    return sha(json.dumps({"pre": SHARED_PREPROMPT, "fmt": FORMAT, "len": length_class,
+                           "instr": INSTRUCTION[length_class]}, sort_keys=True))
+
+
+def build_messages(item: Item, length_class: str | None = None) -> list[Message]:
     system = f"{SHARED_PREPROMPT}\n{FORMAT[item.grading]}"
+    if length_class:
+        system += f"\n{INSTRUCTION[length_class]}"
     return [Message(role="system", content=system), Message(role="user", content=item.question)]
