@@ -100,6 +100,18 @@ class SqliteCellRegistry:
             (now_iso(), kind, cell_id, None, None, json.dumps({"reason": reason}), 1))
         return True
 
+    def retire_except(self, keep: set[str], reason: str) -> int:
+        """Revoke every live cell not in `keep` (cells of a superseded calibration)."""
+        n = 0
+        for c in self.list_cells():
+            if c.key.cell_id not in keep and c.state != "REVOKED":
+                self.db.execute("UPDATE cert_cells SET state='REVOKED', revoked_at=?, "
+                                "revoke_reason=? WHERE cell_id=?",
+                                (now_iso(), reason, c.key.cell_id))
+                self._history(c.key.cell_id, c.epoch, c.state, "REVOKED", reason)
+                n += 1
+        return n
+
     def failsafe_for(self, key: CellKey, order: list[str]) -> CellState | None:
         """F(c): the cheapest CERTIFIED cell of the same task whose executor is stronger
         (later in `order`). None if no such cell exists (deliver low assurance)."""

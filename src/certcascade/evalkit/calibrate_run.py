@@ -162,5 +162,7 @@ def run_calibration(rt: Runtime, epsilon: float | None = None, delta: float | No
     cells = build_cells(policy, cal_pts, fps)
     for c in cells:
         rt.pipeline.registry.upsert(c)
+    rt.pipeline.registry.retire_except({c.key.cell_id for c in cells},
+                                       f"superseded by policy {policy.version}")
     return CalibrationRun(policy, est, len(train), len(cal), len(cells), time.time() - t0,
                           len(audit_pts), n_audit_cells)
