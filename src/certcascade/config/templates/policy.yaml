@@ -1,0 +1,23 @@
+# Risk policy and ablation flags (docs/05, docs/08). P0 supports Setup A only.
+guarantee: G-rel        # D-013 (proposed): excess error vs strong-only
+max_escalations: 2
+strong_tier: T3
+profiles:
+  cascade:          {epsilon: 0.05, delta: 0.10, setup: A}
+  "cascade:strict": {epsilon: 0.02, delta: 0.05, setup: A}
+  "cascade:fast":   {epsilon: 0.10, delta: 0.10, setup: A}
+flags:
+  prefilter.enabled: true
+  be.enabled: true
+  router.subtiers: true
+  n1.tier_conditional: true
+  n1.pairing: true
+  n2.hysteresis: true
+  n2.handoff_summary: true
+  n3.joint: true
+  n4.risk_length: true
+  n5.enabled: true
+  n5.carry_over: true
+  n5.failsafe: true
+  n5.fingerprint: true
+  ws.reuse: true

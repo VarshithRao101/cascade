@@ -1,0 +1,8 @@
+# Server and storage settings (docs/07 §6). No secrets here.
+host: 127.0.0.1
+port: 8787
+db_path: runs/cascade.db
+runs_dir: runs
+ui_enabled: true
+mcp_enabled: false
+log_content: true

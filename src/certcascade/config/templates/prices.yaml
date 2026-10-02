@@ -1,0 +1,12 @@
+# Versioned prices in USD per 1M tokens (docs/12 §2). Unknown model -> refuse to run.
+# The mock prices are illustrative MOCK values for testing the ledger, not real prices.
+version: "mock-2026-10-02"
+currency: USD
+models:
+  mock-small:  {input_per_mtok: 0.05, output_per_mtok: 0.20, cached_input_per_mtok: 0.01, source: MOCK, checked: "2026-10-02"}
+  mock-mid:    {input_per_mtok: 0.40, output_per_mtok: 1.60, cached_input_per_mtok: 0.10, source: MOCK, checked: "2026-10-02"}
+  mock-strong: {input_per_mtok: 3.00, output_per_mtok: 15.00, cached_input_per_mtok: 0.30, source: MOCK, checked: "2026-10-02"}
+local:
+  electricity_per_kwh: 0.0
+  gpu_hourly_amortized: 0.0
+cpu_per_second: 0.0
