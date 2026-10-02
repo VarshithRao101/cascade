@@ -144,6 +144,24 @@ class VerifierConfig(_Strict):
     kind: Literal["mock", "rule", "sympy", "code_tests", "retrieval", "agreement", "judge"]
     false_accept: float = Field(0.1, ge=0.0, le=1.0)  # mock only: blind spot β
     false_reject: float = Field(0.05, ge=0.0, le=1.0)  # mock only: φ
+    # mock only: β per generator (tier-conditional blind spot, "Cheap Verifiers" C4) and how
+    # strongly misses track the SYNTHETIC item difficulty (0 = independent of difficulty).
+    false_accept_by_executor: dict[str, float] = Field(default_factory=dict)
+    difficulty_corr: float = Field(0.0, ge=0.0, le=1.0)
+    executor: str | None = None  # agreement: the submodel that solves a second time
+    provider: str | None = None  # judge: provider + model (from config, never hardcoded)
+    model: str | None = None
+    family: str = "unknown"  # model family of the judge (pairing prefers a different one)
+    max_tokens: int = Field(512, ge=16)
+    timeout_s: float = Field(30.0, gt=0.0)
+
+    @model_validator(mode="after")
+    def _kind_fields(self) -> VerifierConfig:
+        if self.kind == "agreement" and not self.executor:
+            raise ValueError(f"verifier {self.id}: kind 'agreement' needs 'executor'")
+        if self.kind == "judge" and not (self.provider and self.model):
+            raise ValueError(f"verifier {self.id}: kind 'judge' needs 'provider' and 'model'")
+        return self
 
 
 class VerifiersConfig(_Strict):
@@ -178,4 +196,15 @@ class CascadeConfig(_Strict):
         unknown = [k for k in self.verifiers.pairing if k not in ids]
         if unknown:
             raise ValueError(f"verifiers.pairing references unknown submodels {unknown}")
+        for v in self.verifiers.verifiers:
+            if v.kind == "agreement" and v.executor not in ids:
+                raise ValueError(f"verifier {v.id}: unknown agreement executor '{v.executor}'")
+            if v.kind == "judge":
+                if v.provider not in self.models.providers:
+                    raise ValueError(f"verifier {v.id}: unknown provider '{v.provider}'")
+                if v.id not in self.prices.models:
+                    raise ValueError(f"prices.yaml has no entry for judge verifier '{v.id}'")
+            bad = [e for e in v.false_accept_by_executor if e not in ids]
+            if bad:
+                raise ValueError(f"verifier {v.id}: false_accept_by_executor names {bad}")
         return self
