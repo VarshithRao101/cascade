@@ -262,9 +262,15 @@ class Pipeline:
         # the per-round max_tokens cap; the guard continues anything that hits the cap.
         history = list(req.messages)
         handoff_removed = 0
-        if setup == "D" and sess is not None and sess[3]:
-            # N2 switch: the new executor gets no prompt cache for the history (cache loss)
-            # and, with n2.handoff_summary, a compact extractive handoff summary.
+        prev_delivered = None
+        if setup == "D" and sess is not None:
+            last = self.db.query("SELECT executor_id FROM turns WHERE session_id=? "
+                                 "ORDER BY turn DESC LIMIT 1", (sess[0],))
+            prev_delivered = last[0][0] if last else None
+        if prev_delivered is not None and prev_delivered != sm.id:
+            # N2 switch (the model that ANSWERS changes; matches the offline replay): the new
+            # executor gets no prompt cache for the history (cache loss) and, with
+            # n2.handoff_summary, a compact extractive handoff summary.
             hist_tokens = sum(len(m.content) for m in history[:-1]) // 4
             if self.flags.on("n2.handoff_summary"):
                 min_ctx = min(self.cfg.models.submodel(e)[1].ctx for e in sess[4])
