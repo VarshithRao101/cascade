@@ -6,6 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from certcascade.certificate.registry import SqliteCellRegistry
+from certcascade.config.dotenv import load_dotenv
 from certcascade.config.loader import load_config
 from certcascade.config.schema import CascadeConfig
 from certcascade.executors import build_executors
@@ -32,6 +33,7 @@ class Runtime:
 
 def build_runtime(config_dir: str | Path | None = None, db_path: str | None = None,
                   runs_dir: str | None = None) -> Runtime:
+    load_dotenv(".env")  # gitignored; real environment variables take precedence
     cfg = load_config(config_dir)
     db = Database(db_path or cfg.settings.db_path)
     ledger = Ledger(db, runs_dir or cfg.settings.runs_dir)

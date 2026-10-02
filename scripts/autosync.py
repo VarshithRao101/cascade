@@ -63,6 +63,25 @@ def changed_paths() -> list[str]:
     return [line[3:].strip().strip('"') for line in out if line.strip()]
 
 
+# Added lines that look like credentials (assigned key/token/secret values, common key
+# prefixes). Blocks the commit for ANY file, including .env.example.
+SECRET_CONTENT = re.compile(
+    r"(?i)(?:(?:api[_-]?key|token|secret|password)[A-Z0-9_]*\s*[=:]\s*['\"]?[A-Za-z0-9_\-]{16,})"
+    r"|(?:sk-[A-Za-z0-9_\-]{20,})"
+)
+
+
+def staged_secret_hits() -> list[str]:
+    diff = git("diff", "--cached", "-U0", "--no-color").stdout
+    hits, current = [], ""
+    for line in diff.splitlines():
+        if line.startswith("+++ b/"):
+            current = line[6:]
+        elif line.startswith("+") and not line.startswith("+++") and SECRET_CONTENT.search(line):
+            hits.append(current)
+    return sorted(set(hits))
+
+
 def looks_secret(path: str) -> bool:
     p = path.replace("\\", "/")
     return any(re.search(pat, p) for pat in SECRET_PATTERNS)
@@ -84,6 +103,11 @@ def sync_once() -> None:
         log(f"BLOCKED: secret-like paths staged, unstaged them: {bad}")
         return
     if not staged:
+        return
+    hits = staged_secret_hits()
+    if hits:
+        git("reset", "-q")
+        log(f"BLOCKED: credential-like content in {hits}; nothing committed (values not logged)")
         return
     preview = ", ".join(staged[:5]) + (f" (+{len(staged) - 5} more)" if len(staged) > 5 else "")
     res = git("commit", "-q", "-m", f"auto-sync: {preview}")
