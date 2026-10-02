@@ -52,6 +52,13 @@ def clopper_pearson_ucb(k: int, n: int, alpha: float) -> float:
     return hi
 
 
+def clopper_pearson_lcb(k: int, n: int, alpha: float) -> float:
+    """One-sided (1 - alpha) lower confidence bound on a binomial rate."""
+    if n == 0 or k == 0:
+        return 0.0
+    return 1.0 - clopper_pearson_ucb(n - k, n, alpha)
+
+
 def certify(k: int, n: int, epsilon: float, delta: float) -> tuple[bool, float]:
     p = p_value(k, n, epsilon)
     return p <= delta, p

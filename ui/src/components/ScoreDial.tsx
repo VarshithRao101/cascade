@@ -1,7 +1,7 @@
 import { motion } from 'motion/react'
 
 // 0–10 difficulty gauge (docs/09 §4). Score is null until the estimator exists (P2).
-export function ScoreDial({ score, uncertainty }: { score: number | null; uncertainty?: number }) {
+export function ScoreDial({ score, uncertainty, task }: { score: number | null; uncertainty?: number; task?: string }) {
   const r = 70
   const cx = 90
   const cy = 86
@@ -54,7 +54,7 @@ export function ScoreDial({ score, uncertainty }: { score: number | null; uncert
         {score == null ? '—' : score.toFixed(2)}
       </figcaption>
       <span className="text-[11px] text-[var(--color-dim)]">
-        {score == null ? 'estimator arrives in P2 (Setup A = strong-only)' : `± ${uncertainty?.toFixed(2)}`}
+        {score == null ? 'no estimate (strong-only profile)' : `± ${uncertainty?.toFixed(2)} · ${task ?? ''}`}
       </span>
     </figure>
   )

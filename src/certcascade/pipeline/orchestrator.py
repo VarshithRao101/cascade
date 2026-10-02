@@ -1,9 +1,9 @@
 """Request pipeline S0–S11 (docs/06 §3).
 
-P0 implements Setup A (strong-only) end to end. Stages that later phases fill in are
-present as explicit, traced stubs so the Route Rail and ledger already have their final
-shape: S1 pre-filter (P5), S3a/S3b break-even (P5), S2 estimator (P2), S4 session (P5),
-S7 verify (P4), S8 workspace (P5), S10 concise length policy (P3).
+Setup A (strong-only) and Setup D-lite (estimator + certified policy + cells, P2). Stages
+that later phases fill in are present as explicit, traced stubs so the Route Rail and the
+ledger already have their final shape: S1 pre-filter (P5), S3a/S3b break-even (P5),
+S4 session (P5), S7 verify (P4), S8 workspace (P5), S10 concise length policy (P3).
 """
 
 from __future__ import annotations
@@ -58,6 +58,7 @@ class Pipeline:
         self.trace = trace
         self.flags = Flags(cfg.policy.flags)
         self.run_id: str | None = None
+        self._d_cache = None
 
     # ------------------------------------------------------------------ runs
     def start_run(
@@ -83,34 +84,78 @@ class Pipeline:
         rid = self.run_id or self.start_run(meta={"auto": True})
         q = req.query_id
         profile = self.cfg.policy.profiles.get(req.profile, self.cfg.policy.profiles["cascade"])
-        if profile.setup != "A":
-            raise NotImplementedError("P0 implements Setup A only; Setup D arrives in P2+")
         rows: list[CostRow] = []
         t0 = time.perf_counter()
         tr = self.trace
-
-        tr.event(q, "stage.start", "S0", source=req.source, profile=req.profile)
+        tr.event(q, "stage.start", "S0", source=req.source, profile=req.profile,
+                 setup=profile.setup)
 
         # S1 pre-filter (stub until P5): measured, zero-cost router row.
         s1 = time.perf_counter()
         tr.event(q, "stage.end", "S1", result="pass", note="prefilter stub (P5)")
         rows.append(self._row(rid, req, "S1", "prefilter", "router",
                               latency_ms=(time.perf_counter() - s1) * 1000))
+        tr.event(q, "stage.skip", "S3a", reason="break-even gate (P5)")
 
-        # S3a / S2 / S3b / S4: not used by Setup A.
-        for st, why in (("S3a", "break-even gate (P5)"), ("S2", "estimator (P2)"),
-                        ("S3b", "post-estimator break-even (P5)"), ("S4", "session (P5)")):
-            tr.event(q, "stage.skip", st, reason=f"setup A; {why}")
+        setup = profile.setup
+        d = self._d_components() if setup == "D" else None
+        if setup == "D" and d is None:
+            tr.event(q, "error", "S2", reason="no calibrated policy; run 'cascade calibrate'. "
+                                              "Falling back to strong-only (setup A).")
+            setup = "A"
 
-        # S5 route: Setup A always uses the first submodel of the strong tier.
-        strong = self.cfg.policy.strong_tier
-        sm = self.cfg.models.tiers[strong].submodels[0]
-        verifier_id = self.cfg.verifiers.pairing.get(sm.id, "none")
-        task_type = req.overrides.task_hint or str(req.meta.get("task_type", "other"))
-        key = CellKey(task_type=task_type, executor_id=sm.id, verifier_id=verifier_id, band="all")
-        cell = self.registry.lookup(key)
-        decision = RouteDecision(cell=key, cell_state=cell.state, tier=strong,
-                                 reason="setup A: strong-only")
+        if setup == "D":
+            est_model, policy = d
+            # S2 estimator (cost = measured CPU time; priced via prices.cpu_per_second).
+            s2 = time.perf_counter()
+            est = est_model.predict(req.last_user_text)
+            est_ms = (time.perf_counter() - s2) * 1000
+            rows.append(self._row(rid, req, "S2", "estimator", "estimator", latency_ms=est_ms,
+                                  cost_usd=self.pricer.cpu_cost(est_ms / 1000)))
+            task_type = req.overrides.task_hint or est.task_type
+            tr.event(q, "estimate", "S2", score=round(est.score, 3),
+                     u=round(est.uncertainty, 3), task=task_type, L=est.length_class,
+                     severity=est.severity, version=est.estimator_version, ms=round(est_ms, 1))
+            for st, why in (("S3b", "post-estimator break-even (P5)"), ("S4", "session (P5)")):
+                tr.event(q, "stage.skip", st, reason=why)
+            # S5 route + cell lookup + fail-safe (N5 groundwork).
+            tp = policy.for_task(task_type)
+            bumped = False
+            if tp is None:
+                ex_id = [sm.id for _, sm in self.cfg.models.all_submodels()][-1]
+                band = "all"
+                why = f"task '{task_type}' not calibrated -> strongest"
+            else:
+                idx, bumped = tp.route(est.score, est.uncertainty)
+                ex_id, band = tp.executors[idx], tp.band(idx)
+                why = f"policy {policy.version} cuts={tp.cuts}" + (" +margin" if bumped else "")
+            key = CellKey(task_type=task_type, executor_id=ex_id, verifier_id="none", band=band)
+            cell = self.registry.lookup(key)
+            failsafe = False
+            if cell.state == "REVOKED" and cell.failsafe_target:
+                failsafe = True
+                tr.event(q, "failsafe", "S5", from_cell=key.cell_id, to_cell=cell.failsafe_target,
+                         reason=cell.revoke_reason)
+                t_task, t_ex, t_ver, t_band = cell.failsafe_target.split("|")[:4]
+                key = CellKey(task_type=t_task, executor_id=t_ex, verifier_id=t_ver, band=t_band)
+                cell = self.registry.lookup(key)
+                ex_id = t_ex
+            tier, sm = self.cfg.models.submodel(ex_id)
+            decision = RouteDecision(cell=key, cell_state=cell.state, tier=tier, reason=why,
+                                     margin_bump=bumped, failsafe=failsafe)
+        else:
+            for st, why in (("S2", "estimator (setup A)"), ("S3b", "break-even (P5)"),
+                            ("S4", "session (P5)")):
+                tr.event(q, "stage.skip", st, reason=f"setup A; {why}")
+            tier = self.cfg.policy.strong_tier
+            sm = self.cfg.models.tiers[tier].submodels[0]
+            verifier_id = self.cfg.verifiers.pairing.get(sm.id, "none")
+            task_type = req.overrides.task_hint or str(req.meta.get("task_type", "other"))
+            key = CellKey(task_type=task_type, executor_id=sm.id, verifier_id=verifier_id,
+                          band="all")
+            cell = self.registry.lookup(key)
+            decision = RouteDecision(cell=key, cell_state=cell.state, tier=tier,
+                                     reason="setup A: strong-only")
         tr.event(q, "route.decision", "S5", **decision.model_dump(mode="json"))
         tr.event(q, "cell.state", "S5", cell_id=key.cell_id, state=cell.state)
 
@@ -121,10 +166,10 @@ class Pipeline:
         result, gen_rows = self._execute_with_guard(rid, req, sm.id, sm.model, task, key)
         rows += gen_rows
 
-        # S7 verify: Setup A delivers the strong answer without verification.
-        tr.event(q, "stage.skip", "S7", reason="setup A delivers strong answer unverified")
+        # S7-S10: verification (P4), workspace (P5), length policy (P3) not yet active.
+        tr.event(q, "stage.skip", "S7", reason="verifiers arrive in P4")
         tr.event(q, "stage.skip", "S8", reason="workspace (P5)")
-        tr.event(q, "stage.end", "S9", accepted=True, reason="setup A")
+        tr.event(q, "stage.end", "S9", accepted=True, reason=f"setup {setup}: no verifier yet")
         tr.event(q, "concise.final", "S10", length_class=None, note="length policy (P3)")
 
         # S11 ledger.
@@ -142,12 +187,36 @@ class Pipeline:
             certificate=CertificateSummary(cell_id=key.cell_id, state=cell.state,
                                            epsilon=cell.epsilon, delta=cell.delta,
                                            epoch=cell.epoch),
-            tier=strong, executor_id=sm.id, escalations=0, cost_usd=total_cost,
+            tier=decision.tier, executor_id=sm.id, escalations=0, cost_usd=total_cost,
             cost_terms=cost_terms, tokens_in=sum(r.tokens_in for r in rows),
             tokens_out=sum(r.tokens_out for r in rows), latency_ms=latency, trace_id=q,
         )
         tr.event(q, "done", "S11", assurance=assurance, latency_ms=latency)
         return resp
+
+    def warmup(self) -> bool:
+        """Load Setup D components and run one prediction so the first user request is fast.
+        Returns False when no calibrated policy exists (Setup D then falls back to A)."""
+        d = self._d_components()
+        if d is None:
+            return False
+        d[0].predict("warm-up")
+        return True
+
+    def _d_components(self):
+        """Lazily load (estimator, calibrated policy) from settings.artifacts_dir."""
+        if self._d_cache is None:
+            from pathlib import Path
+
+            from certcascade.estimator import DifficultyEstimator
+            from certcascade.router.policy import CalibratedPolicy
+
+            art = Path(self.cfg.settings.artifacts_dir)
+            if not (art / "estimator.joblib").exists() or not (art / "policy.json").exists():
+                return None
+            self._d_cache = (DifficultyEstimator.load(art / "estimator.joblib"),
+                             CalibratedPolicy.load(art / "policy.json"))
+        return self._d_cache
 
     # --------------------------------------------------------------- helpers
     def _execute_with_guard(self, rid, req, executor_id, model_name, task, key):

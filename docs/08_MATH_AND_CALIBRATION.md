@@ -114,8 +114,16 @@ Implication: these counts are **per cell**. Many cells mean many labels. That is
 - Margin: if |s − b| < u for the nearest cut point b, go up one tier or force verification. The u-interval comes from an ensemble or conformal regression.
 - Break-even (S3a): bypass orchestration when E[savings | cheap features] < C_est + C_verify + λ_L·T_overhead. The full formulas are in [12](12_COST_ENERGY_LEDGER.md).
 
+## 9b. As implemented in P2 (2026-10-02)
+- Family = task type, or the pool of types with < 100 calibration items. δ_family = δ / #families.
+- Candidates are all non-decreasing cut-point vectors on a 0.25 grid (861 for 3 executors).
+- They are ordered by TRAIN-split mean cost, most expensive first, then fixed-sequence tested on the calibration split.
+- The cheapest certified candidate is chosen, falling back to strongest-only.
+- The margin rule is applied inside both calibration and serving.
+- Cells inherit the family certificate (D-029).
+
 ## 10. Proofs and checks to write
-- [ ] P2: validity of per-cell exact tests under LTT + Bonferroni (standard; write it up for our setting)
+- [x] P2: family-level validity under fixed-sequence LTT + Bonferroni. Synthetic tests pass: worst-case null, FWER, and 40-calibration end-to-end. Written proof still to do in the paper.
 - [ ] P4: end-to-end N1 certificate needs no independence assumption (argument), plus a simulation showing a composed-independence bound fails under correlation
 - [ ] P5: session-level bounded-loss certificate for N2
 - [ ] P6: Lemma B, Proposition C, Theorem A (with the detection-delay term) + simulation

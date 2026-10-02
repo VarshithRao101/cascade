@@ -85,3 +85,19 @@ Environment found: Windows 11, Python 3.13.13, RTX 3050 Laptop 4 GB, no Docker, 
 3. `cascade baselines`
 
 P2 starts on "next".
+
+## Session 1 (continued) — 2026-10-02 — Phase P2
+
+**Owner:** "next" (no API key yet), so P2 was built and checked on mock labels.
+
+**Built:** parts 2.1–2.7 (see the [13](13_ROADMAP.md) P2 record). 107 tests passing.
+
+**Decisions:** D-028 … D-032.
+
+**Key findings:**
+- All families certified. D-lite is 14% cheaper than strong-only on validation, with 3.2% excess error (limit 5%).
+- Margin rule ablation: ON is safer and cheaper on mocks.
+- The width of u is the main savings lever.
+- The cold-start bug was found and fixed.
+
+**Next:** P3 (concise controller + N4) on "next". The real-model run needs the aggregator details + key.

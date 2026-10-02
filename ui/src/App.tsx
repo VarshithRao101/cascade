@@ -5,6 +5,11 @@ import { RouteRail } from './components/RouteRail'
 import { ScoreDial } from './components/ScoreDial'
 import { chat, health, models, trace, type ChatMsg, type ChatResult, type Health, type TraceEvent } from './lib/api'
 
+function estimateOf(events?: TraceEvent[]): { score: number; u: number; task: string } | null {
+  const e = events?.find((x) => x.type === 'estimate')
+  return e ? { score: Number(e.data.score), u: Number(e.data.u), task: String(e.data.task) } : null
+}
+
 interface Turn {
   id: string
   user: string
@@ -219,7 +224,16 @@ export default function App() {
       {/* Route inspector */}
       <aside className="hidden min-h-0 flex-col gap-5 overflow-y-auto border-l border-[var(--color-line)] bg-[var(--color-surface-1)] p-5 md:flex" aria-label="Route inspector">
         <h2 className="text-[12px] font-semibold uppercase tracking-[0.18em] text-[var(--color-dim)]">Route inspector</h2>
-        <ScoreDial score={null} />
+        <ScoreDial
+          score={estimateOf(current?.events)?.score ?? null}
+          uncertainty={estimateOf(current?.events)?.u}
+          task={estimateOf(current?.events)?.task}
+        />
+        {current?.events.some((e) => e.type === 'failsafe') && (
+          <div className="rounded-[10px] border border-[var(--color-bad)] px-3 py-2 text-[12px] text-[var(--color-bad)]">
+            Cell revoked: routed up to a certified tier (fail-safe).
+          </div>
+        )}
         <RouteRail events={current?.events ?? []} running={!!current && !current.result && !current.error} />
         {current?.result && (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="rounded-[var(--radius-card)] border border-[var(--color-line)] p-3.5">

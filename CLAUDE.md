@@ -23,7 +23,8 @@ The details are in [docs/03_NOVELTY.md](docs/03_NOVELTY.md).
 ## Current status
 - 2026-10-02: novelty search done; N1–N5 approved; all planning docs written.
 - 2026-10-02: **Phase P0 COMPLETE** (smoke suite + real server verified).
-- 2026-10-02: **Phase P1 CODE-COMPLETE** (86 tests). The real-model label run waits for aggregator details + key; P2 waits for "next".
+- 2026-10-02: **Phase P1 CODE-COMPLETE**.
+- 2026-10-02: **Phase P2 COMPLETE on mock labels** (107 tests): estimator, certified calibration, Setup D-lite. Real-model run waits for aggregator details + key; P3 waits for "next".
 - Workflow (D-022): split each phase into parts, test each part, run an end-of-phase check, then **stop and wait for "next"**.
 - Every change auto-pushes to the private repo via `scripts/autosync.py` (start: `scripts/start-autosync.ps1`). It only pushes while the repo is private.
 
@@ -32,6 +33,7 @@ The details are in [docs/03_NOVELTY.md](docs/03_NOVELTY.md).
 - Tests: `.venv/Scripts/python -m pytest`. Lint: `.venv/Scripts/ruff check src tests eval`
 - Smoke: `.venv/Scripts/cascade eval --suite smoke`. Server + UI: `.venv/Scripts/cascade serve` (http://127.0.0.1:8787)
 - Data: `cascade data status`. Labels: `cascade labels --dry-run`, then `--approve <code>`. Baselines: `cascade baselines`
+- Calibrate: `cascade calibrate` (writes `runs/artifacts/`). Evaluate D-lite: `cascade evaluate-d`. Mock sandbox config: `runs/mockcheck/config` (setup D)
 - UI dev: `cd ui && npm run dev` (proxies to :8787); `npm run build` writes into `src/certcascade/server/static`
 
 ## Hard rules (never break)

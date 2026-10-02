@@ -1,0 +1,98 @@
+"""Setup D-lite end to end on a synthetic world (stub featurizer, no embedding model)."""
+
+import shutil
+
+import numpy as np
+import pytest
+import yaml
+
+from certcascade.calibration.cells import build_cells
+from certcascade.calibration.fit import CalPoint, calibrate
+from certcascade.config.loader import templates_dir
+from certcascade.core.types import Message, TaskRequest
+from certcascade.estimator import DifficultyEstimator
+from certcascade.runtime import build_runtime
+
+EX = ["mock-small", "mock-mid", "mock-strong"]
+
+
+class Stub:
+    def transform(self, texts):
+        return np.array([[t.count("!"), float("def" in t)] for t in texts], dtype=np.float32)
+
+    def save(self):
+        pass
+
+
+@pytest.fixture
+def rt_d(tmp_path, monkeypatch):
+    cfg = tmp_path / "config"
+    shutil.copytree(templates_dir(), cfg)
+    pol = yaml.safe_load((cfg / "policy.yaml").read_text())
+    pol["profiles"]["cascade"]["setup"] = "D"
+    (cfg / "policy.yaml").write_text(yaml.safe_dump(pol))
+    st = yaml.safe_load((cfg / "settings.yaml").read_text())
+    st["artifacts_dir"] = str(tmp_path / "art")
+    (cfg / "settings.yaml").write_text(yaml.safe_dump(st))
+    rt = build_runtime(cfg, db_path=str(tmp_path / "d.db"), runs_dir=str(tmp_path / "runs"))
+
+    # Train a stub estimator: hardness = number of '!'.
+    rng = np.random.default_rng(0)
+    texts, ys, tasks = [], [], []
+    for i in range(400):
+        h = int(rng.integers(0, 4))
+        texts.append("q" + "!" * h + f" {i}")
+        ys.append(h)
+        tasks.append("math")
+    est = DifficultyEstimator(Stub())
+    est.fit(texts, ys, tasks, k=3)
+    est.save(tmp_path / "art" / "estimator.joblib")
+
+    def pts(seed, n):
+        r = np.random.default_rng(seed)
+        out = []
+        for i in range(n):
+            h = int(r.integers(0, 4))
+            s = est.predict("q" + "!" * h).score
+            correct = {"mock-small": int(h == 0), "mock-mid": int(h <= 1), "mock-strong": 1}
+            out.append(CalPoint(f"p{seed}-{i}", "math", s, 0.0, correct,
+                                {"mock-small": 1e-4, "mock-mid": 1e-3, "mock-strong": 1e-2}))
+        return out
+
+    cal = pts(2, 500)
+    policy = calibrate(pts(1, 500), cal, EX, 0.05, 0.1, margin=False,
+                       estimator_version=est.version)
+    policy.save(tmp_path / "art" / "policy.json")
+    fps = {e: x.fingerprint() for e, x in rt.pipeline.executors.items()}
+    for c in build_cells(policy, cal, fps):
+        rt.pipeline.registry.upsert(c)
+    rt.pipeline._d_cache = (DifficultyEstimator.load(tmp_path / "art" / "estimator.joblib",
+                                                     Stub()), policy)
+    yield rt, policy
+    rt.close()
+
+
+def _ask(rt, text, i):
+    return rt.pipeline.handle(TaskRequest(query_id=f"d{i}", messages=[
+        Message(role="user", content=text)], meta={"answer": "x", "difficulty": 1.0}))
+
+
+def test_d_routes_easy_cheap_hard_strong_and_is_certified(rt_d):
+    rt, policy = rt_d
+    assert policy.tasks["math"].certified
+    easy, hard = _ask(rt, "q", 1), _ask(rt, "q!!!", 2)
+    assert easy.executor_id == "mock-small" and hard.executor_id == "mock-strong"
+    assert easy.assurance == "certified" and easy.certificate.state == "CERTIFIED"
+    assert easy.cost_usd < hard.cost_usd
+    est_ev = [e for e in rt.trace.events("d1") if e.type == "estimate"][0]
+    assert 0 <= est_ev.data["score"] <= 10 and est_ev.data["task"] == "math"
+    assert "estimator" in easy.cost_terms
+
+
+def test_revoked_cell_fails_safe_to_strong(rt_d):
+    rt, _ = rt_d
+    revoked = rt.pipeline.registry.revoke("mock-small", "new-fingerprint", "model swapped")
+    assert revoked
+    r = _ask(rt, "q", 3)
+    assert r.executor_id == "mock-strong" and r.assurance == "certified"
+    assert any(e.type == "failsafe" for e in rt.trace.events("d3"))

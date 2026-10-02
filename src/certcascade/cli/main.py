@@ -148,6 +148,61 @@ def baselines(split: str = "validation", tune_split: str = "calibration",
 
 
 @app.command()
+def calibrate(epsilon: float | None = None, delta: float | None = None,
+              guarantee: str | None = typer.Option(None, help="G-rel | G-abs"),
+              margin: bool = True, config_dir: str | None = None) -> None:
+    """Train the estimator, certify routing boundaries, write cells to the registry."""
+    from certcascade.evalkit.calibrate_run import run_calibration
+    from certcascade.runtime import build_runtime
+
+    rt = build_runtime(config_dir)
+    try:
+        r = run_calibration(rt, epsilon, delta, guarantee, margin)
+    finally:
+        rt.close()
+    p = r.policy
+    typer.echo(f"estimator {p.estimator_version} trained on {r.n_train}; calibrated on "
+               f"{r.n_cal}; policy {p.version}; {r.cells_written} cells; {r.seconds:.0f}s")
+    typer.echo(f"guarantee {p.meta['guarantee']}: excess error <= {p.meta['epsilon']} "
+               f"with prob >= 1-{p.meta['delta']} "
+               f"(per family delta {p.meta['delta_per_family']:.4f})")
+    for t, tp in sorted(p.tasks.items()):
+        tag = "CERTIFIED" if tp.certified else "not certified"
+        typer.echo(f"  {t:<9} cuts={tp.cuts} n={tp.n} k={tp.k} p={tp.p_value:.4f} {tag}"
+                   f"{' (pooled)' if tp.pooled_into else ''}  {tp.note}")
+
+
+@app.command(name="evaluate-d")
+def evaluate_d(resplits: int = 20, config_dir: str | None = None) -> None:
+    """Replay Setup D-lite vs A/A0 on validation + guarantee-validity re-splits."""
+    from pathlib import Path
+
+    from certcascade.estimator import DifficultyEstimator
+    from certcascade.estimator.features import Featurizer
+    from certcascade.evalkit.dlite_eval import format_report, replay_validation, validity_resplits
+    from certcascade.router.policy import CalibratedPolicy
+    from certcascade.runtime import build_runtime
+
+    rt = build_runtime(config_dir)
+    try:
+        art = Path(rt.cfg.settings.artifacts_dir)
+        feat = Featurizer(art / "embeddings_cache.npz")
+        est = DifficultyEstimator.load(art / "estimator.joblib", feat)
+        pol = CalibratedPolicy.load(art / "policy.json")
+        rows = replay_validation(rt, pol, est)
+        vr = validity_resplits(rt, est, pol.meta["epsilon"], pol.meta["delta"], resplits,
+                               guarantee=pol.meta["guarantee"], margin=pol.meta["margin"])
+        feat.save()
+        text = format_report(rows, vr)
+        out = Path(rt.cfg.settings.runs_dir) / "dlite_report.md"
+        out.write_text(text + "\n", encoding="utf-8")
+        typer.echo(text)
+        typer.echo(f"saved: {out}")
+    finally:
+        rt.close()
+
+
+@app.command()
 def report(run_id: str, config_dir: str | None = None) -> None:
     """Print the itemized summary of a past run."""
     from certcascade.ledger.report import format_summary, run_summary
@@ -171,6 +226,13 @@ def serve(config_dir: str | None = None, host: str | None = None, port: int | No
 
     rt = build_runtime(config_dir)
     rt.pipeline.start_run(meta={"mode": "serve"})
+    if any(p.setup == "D" for p in rt.cfg.policy.profiles.values()):
+        import time as _t
+
+        t0 = _t.time()
+        ok = rt.pipeline.warmup()
+        typer.echo(f"setup D warm-up: {'ready' if ok else 'NO calibrated policy (falls back to A)'}"
+                   f" in {_t.time() - t0:.1f}s")
     try:
         uvicorn.run(create_app(rt), host=host or rt.cfg.settings.host,
                     port=port or rt.cfg.settings.port)

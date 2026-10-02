@@ -26,6 +26,7 @@ class SettingsConfig(_Strict):
     ui_enabled: bool = True
     mcp_enabled: bool = False
     log_content: bool = True  # store prompts/answers locally (docs/22 §4)
+    artifacts_dir: str = "runs/artifacts"  # estimator.joblib, policy.json (P2)
 
 
 # ---------- models.yaml ----------
@@ -118,7 +119,7 @@ class PricesConfig(_Strict):
 class ProfileConfig(_Strict):
     epsilon: float = Field(gt=0.0, lt=1.0)
     delta: float = Field(gt=0.0, lt=1.0)
-    setup: Literal["A", "D"] = "A"  # P0 supports only Setup A (strong-only)
+    setup: Literal["A", "D"] = "A"  # A = strong-only; D = CASCADE (P2: D-lite)
 
 
 class PolicyConfig(_Strict):

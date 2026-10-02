@@ -1,6 +1,6 @@
 # 13 — Roadmap
 
-**Current position: P1 CODE-COMPLETE (2026-10-02). The real-model run waits for the owner's aggregator details + key. P2 waits for "next".**
+**Current position: P2 COMPLETE on mock labels (2026-10-02). Real-model numbers wait for the owner's aggregator details + key. P3 waits for "next".**
 
 Workflow (D-022): parts → test each part → end-of-phase check → wait for "next".
 
@@ -101,3 +101,26 @@ End-of-phase check (MEASURED; mock executors and MOCK prices, so plumbing only):
 **Blocked for the real run:**
 - the aggregator base URL, model list, prices, and key (Q4, Q5);
 - optionally Ollama for a local T1 (Q6).
+
+## P2 completion record (2026-10-02)
+| Part | Delivered | Tests |
+|---|---|---|
+| 2.1 | SYNTHETIC latent difficulty for mock executors (`evalkit/mock_difficulty.py`); full mock label matrix (9,015 labels) | — |
+| 2.2 | Calibration engine: exact binomial p-values, Clopper–Pearson UCB/LCB, fixed-sequence LTT, Bonferroni split | 8 (validity under worst-case null; power; FWER) |
+| 2.3 | Estimator: BGE-small embeddings + handcrafted features → bootstrap ridge ensemble (score, u), logistic task classifier, verifiable flag, length class heuristic, severity rule; save/load | 5 |
+| 2.4 | `router/policy.py`: calibrated cut points over cheap→strong executors (tiers + sub-tiers), margin rule, bands | 2 |
+| 2.5 | `calibration/fit.py`: per-family LTT (order from train, test on calibration), G-rel/G-abs losses, pooling for small types, fallback to strongest; `calibration/cells.py`; `cascade calibrate` | 6 (incl. end-to-end validity over 40 calibrations on 20k fresh points) |
+| 2.6 | Pipeline Setup D-lite: estimator → policy → cell → fail-safe on REVOKED; server warm-up; UI dial shows the real score/u/task, fail-safe banner | 2 (routing + fail-safe on fingerprint revocation) |
+| 2.7 | `cascade evaluate-d`: replay vs A/A0 + 20 re-splits with raw and significant violation counts | — |
+
+End-of-phase check (MEASURED on MOCK labels; plumbing and statistics only, not research results):
+- `pytest`: 107 passed. `ruff` clean. UI `tsc` clean.
+- Estimator: validation Spearman 0.55 vs synthetic latent difficulty, 0.13 vs the ordinal target (single noisy draws); task accuracy 99.5%; warm single-query latency 19.3 ms on CPU (18.5 ms embedding).
+- Calibration (ε=0.05, δ=0.1, G-rel): all 3 families certified (code n=135 k=2; factual n=350 k=5; math n=456 k=14).
+- Validation replay: A $1.98/1k, 92.2%; D-lite $1.70/1k (−14%), 90.1%, excess 3.2% ≤ 5%.
+- Validity, 20 re-splits: margin ON → 0 significant violations (1 raw exceedance); margin OFF → 1 significant (5%), 5 raw (25%), and only −9% cost. Margin rule kept ON (D-030).
+- Live server: warm-up 12.7 s at start; requests 590 ms first / 29 ms next; answers carry "Certified · ε 0.05".
+
+Findings to carry forward:
+- The uncertainty u is wide (±1.6 on average, up to ±3.4), so the margin rule sends most traffic to the strong tier. Better u (conformal or quantile regression) is the main lever for savings. **Measure it on real labels first.**
+- The first-request cold start (Hub check + model load) was about 2 minutes before the fix. Now: local-cache load + warm-up at startup.

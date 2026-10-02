@@ -53,8 +53,12 @@ def test_uninformative_score_falls_back_safely():
                           "strong": 1}, dict(COST)) for i in range(n)]
 
     pol = calibrate_family(junk(400, rng.randint(0, 99)), junk(300, 7), EX, 0.05, 0.1)
-    # nothing cheap is safe -> strongest-only, still certified under G-rel
-    assert pol.cuts == [0.0, 0.0] and pol.certified and pol.k == 0
+    # With a useless score the policy may only spend the ε budget on a small slice of
+    # traffic; it must stay certified, mostly strong, and within ε on fresh data.
+    k, _, idx = evaluate_policy(junk(20000, 11), pol)
+    assert pol.certified
+    assert sum(i == 2 for i in idx) / len(idx) > 0.85
+    assert k / 20000 <= 0.05
 
 
 def test_guarantee_holds_on_fresh_data_repeatedly():

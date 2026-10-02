@@ -73,3 +73,11 @@ def test_fixed_sequence_family_validity():
         res = fixed_sequence(list(range(10)), lambda i, ks=ks: p_value(ks[i], n, eps), delta)
         bad += any(true[i] >= eps for i in res.certified)
     assert bad / trials <= delta + 0.02, bad / trials
+
+
+def test_lcb_below_rate_and_monotone():
+    from certcascade.calibration.bounds import clopper_pearson_lcb
+
+    assert clopper_pearson_lcb(0, 100, 0.05) == 0.0
+    lo = clopper_pearson_lcb(10, 100, 0.05)
+    assert 0.04 < lo < 0.10 and clopper_pearson_lcb(20, 100, 0.05) > lo

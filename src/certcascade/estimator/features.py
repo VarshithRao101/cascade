@@ -26,7 +26,10 @@ def _embedder():
         if _model is None:
             from sentence_transformers import SentenceTransformer
 
-            _model = SentenceTransformer(EMBED_MODEL, device="cpu")
+            try:  # cached copy first: avoids slow Hub round-trips on every start
+                _model = SentenceTransformer(EMBED_MODEL, device="cpu", local_files_only=True)
+            except Exception:
+                _model = SentenceTransformer(EMBED_MODEL, device="cpu")
         return _model
 
 
