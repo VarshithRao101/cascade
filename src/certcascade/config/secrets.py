@@ -6,6 +6,7 @@ printed or returned by any API; callers only learn WHERE a key is stored.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
 from pathlib import Path
@@ -65,7 +66,7 @@ def set_key(name: str, value: str, env_file: str | Path = ".env") -> str:
         if p.name != ".env":
             raise ValueError("keys may only be written to a file named .env (gitignored)")
         lines = p.read_text(encoding="utf-8").splitlines() if p.exists() else []
-        lines = [ln for ln in lines if not ln.split("=", 1)[0].strip() == name]
+        lines = [ln for ln in lines if ln.split("=", 1)[0].strip() != name]
         lines.append(f"{name}={value}")
         p.write_text("\n".join(lines) + "\n", encoding="utf-8")
     os.environ[name] = value
@@ -75,8 +76,6 @@ def set_key(name: str, value: str, env_file: str | Path = ".env") -> str:
 def delete_key(name: str) -> None:
     kr = _keyring()
     if kr is not None:
-        try:
+        with contextlib.suppress(Exception):  # not stored there
             kr.delete_password(SERVICE, name)
-        except Exception:  # noqa: BLE001 - not stored there
-            pass
     os.environ.pop(name, None)

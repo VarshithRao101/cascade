@@ -8,7 +8,6 @@ system_fingerprint); behavioral canary probes for N5 arrive in P6.
 
 from __future__ import annotations
 
-import os
 import time
 from typing import Any
 
@@ -44,11 +43,13 @@ class LiteLLMExecutor:
     def _api_key(self) -> str | None:
         if not self.provider.api_key_env:
             return None
-        key = os.environ.get(self.provider.api_key_env)
+        from certcascade.config.secrets import get_key
+
+        key = get_key(self.provider.api_key_env)  # env var, else OS keyring
         if not key:
             raise ExecutorError(
-                f"environment variable {self.provider.api_key_env} is not set "
-                f"(needed by submodel {self.id})")
+                f"key {self.provider.api_key_env} is not set (env var or keyring; "
+                f"needed by submodel {self.id})")
         return key
 
     def fingerprint(self) -> str:

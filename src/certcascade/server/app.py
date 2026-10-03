@@ -23,7 +23,7 @@ from pydantic import BaseModel, Field
 from certcascade import __version__
 from certcascade.core.ids import new_id
 from certcascade.core.types import Message, Overrides, TaskRequest
-from certcascade.ledger.report import run_summary
+from certcascade.ledger.report import run_summary, serving_overview
 from certcascade.runtime import Runtime
 
 
@@ -147,6 +147,101 @@ def create_app(rt: Runtime) -> FastAPI:
     def certificates() -> dict:
         cells = rt.pipeline.registry.list_cells()
         return {"cells": [c.model_dump() for c in cells]}
+
+    @app.get("/cascade/v1/events", dependencies=[Depends(auth)])
+    def events(limit: int = 100) -> dict:
+        """N5 timeline: change events and certificate state transitions, newest first."""
+        ch = [{"ts": r[0], "kind": r[1], "component": r[2], "cells_revoked": r[3],
+               "detail": json.loads(r[4] or "{}")} for r in rt.db.query(
+            "SELECT ts, kind, component, cells_revoked, detail FROM change_events "
+            "ORDER BY id DESC LIMIT ?", (limit,))]
+        hist = [{"ts": r[0], "cell_id": r[1], "epoch": r[2], "from": r[3], "to": r[4],
+                 "reason": r[5]} for r in rt.db.query(
+            "SELECT ts, cell_id, epoch, old_state, new_state, reason FROM cert_history "
+            "ORDER BY id DESC LIMIT ?", (limit,))]
+        return {"changes": ch, "history": hist}
+
+    @app.get("/cascade/v1/ledger/overview", dependencies=[Depends(auth)])
+    def ledger_overview() -> dict:
+        return serving_overview(rt.db)
+
+    @app.get("/cascade/v1/config/models", dependencies=[Depends(auth)])
+    def get_models() -> dict:
+        from certcascade.config.secrets import key_source
+
+        keys = {p.api_key_env: key_source(p.api_key_env)
+                for p in rt.cfg.models.providers.values() if p.api_key_env}
+        fps = {}
+        for _, sm in rt.cfg.models.all_submodels():
+            row = rt.db.query("SELECT ts, fp, method FROM fingerprints WHERE component=? "
+                              "ORDER BY rowid DESC LIMIT 1", (sm.id,))
+            fps[sm.id] = ({"ts": row[0][0], "fp": row[0][1], "method": row[0][2]} if row
+                          else None)
+        return {"models": rt.cfg.models.model_dump(), "keys": keys, "fingerprints": fps,
+                "editable": rt.config_dir is not None,
+                "prices": {k: v.model_dump() for k, v in rt.cfg.prices.models.items()}}
+
+    @app.put("/cascade/v1/config/models", dependencies=[Depends(auth)])
+    def put_models(body: dict) -> dict:
+        """Validate the whole configuration with the new models section, then write
+        models.yaml. Takes effect after a restart (running cells keep their deps)."""
+        import yaml
+
+        from certcascade.config.loader import load_config
+        from certcascade.config.schema import CascadeConfig, ModelsConfig
+
+        if rt.config_dir is None:
+            raise HTTPException(status_code=409, detail="running on bundled templates: run "
+                                                        "`cascade init` to get an editable config")
+        try:
+            models = ModelsConfig(**body)
+            current = load_config(rt.config_dir)
+            CascadeConfig(**{**current.model_dump(), "models": models.model_dump()})
+        except Exception as e:  # noqa: BLE001 - surfaced to the form
+            raise HTTPException(status_code=422, detail=str(e)[:800]) from None
+        (rt.config_dir / "models.yaml").write_text(
+            "# Written by the CASCADE UI (Models & Tiers). Keys are never stored here.\n"
+            + yaml.safe_dump(models.model_dump(exclude_none=True), sort_keys=False),
+            encoding="utf-8")
+        return {"saved": True, "restart_required": True}
+
+    class KeyBody(BaseModel):
+        name: str
+        value: str = Field(min_length=8, max_length=4096)
+
+    @app.post("/cascade/v1/keys", dependencies=[Depends(auth)])
+    def put_key(body: KeyBody) -> dict:
+        """Write-only: stores a provider key in the OS keyring (else the gitignored .env).
+        The value is never echoed, logged or readable back through any endpoint."""
+        from certcascade.config.secrets import set_key
+
+        allowed = {p.api_key_env for p in rt.cfg.models.providers.values() if p.api_key_env}
+        if body.name not in allowed:
+            raise HTTPException(status_code=422, detail=f"unknown key name; expected one of "
+                                                        f"{sorted(allowed)}")
+        try:
+            where = set_key(body.name, body.value)
+        except ValueError as e:
+            raise HTTPException(status_code=422, detail=str(e)) from None
+        return {"stored": where, "name": body.name}
+
+    @app.get("/cascade/v1/settings", dependencies=[Depends(auth)])
+    def settings() -> dict:
+        cfg_dir = str(rt.config_dir) if rt.config_dir else None
+        cmd = "cascade mcp" + (f' --config-dir "{cfg_dir}"' if cfg_dir else "")
+        return {
+            "policy": rt.cfg.policy.model_dump(exclude={"flags"}),
+            "flags": rt.pipeline.flags.snapshot(),
+            "paths": {"config": cfg_dir, "db": rt.cfg.settings.db_path,
+                      "runs": rt.cfg.settings.runs_dir,
+                      "artifacts": rt.cfg.settings.artifacts_dir},
+            "mcp": {"command": cmd,
+                    "claude_code": f"claude mcp add cascade -- {cmd}",
+                    "json": {"mcpServers": {"cascade": {
+                        "command": "cascade",
+                        "args": ["mcp"] + (["--config-dir", cfg_dir] if cfg_dir else [])}}}},
+            "log_content": rt.cfg.settings.log_content,
+        }
 
     static = Path(__file__).parent / "static"
     if rt.cfg.settings.ui_enabled and (static / "index.html").exists():

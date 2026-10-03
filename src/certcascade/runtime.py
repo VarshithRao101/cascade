@@ -25,6 +25,7 @@ class Runtime:
     pipeline: Pipeline
     trace: TraceCollector
     ledger: Ledger
+    config_dir: Path | None = None  # None = bundled templates (read-only)
 
     def close(self) -> None:
         self.pipeline.finish_run()
@@ -44,4 +45,9 @@ def build_runtime(config_dir: str | Path | None = None, db_path: str | None = No
     executors = build_executors(cfg)
     pipeline = Pipeline(cfg, db, executors, build_verifiers(cfg, executors, pricer), registry,
                         ledger, pricer, trace)
-    return Runtime(cfg=cfg, db=db, pipeline=pipeline, trace=trace, ledger=ledger)
+    from certcascade.config.loader import templates_dir
+
+    d = Path(config_dir) if config_dir else Path("config")
+    editable = d.exists() and d.resolve() != Path(templates_dir()).resolve()
+    return Runtime(cfg=cfg, db=db, pipeline=pipeline, trace=trace, ledger=ledger,
+                   config_dir=d.resolve() if editable else None)
