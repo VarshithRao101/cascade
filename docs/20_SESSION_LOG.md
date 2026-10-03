@@ -208,3 +208,9 @@ P2 starts on "next".
 - Baselines (n=66): cheapest-only 97.0% vs strong-only 95.5% (CIs overlap): the labelled sample is too easy to separate tiers; harder families are needed for meaningful savings claims.
 - Verifier audits (math): agreement checkers miss 18-67% of wrong answers (UCB up to 0.98, small n); arith rejects many correct answers (phi 0.35-0.98) -> weak on GSM8K-style text.
 - Not evaluable yet: N2 (no measured switch matrix), N4 (no length labels), N5 on real models. Two crashes found (evaluate-length / evaluate-n2 tracebacks on missing inputs) -> now clean messages.
+
+**Second A-to-Z run (snapshot `runs/snap_20261003b`, 4,746 labels, 1,125 complete items: 852 GSM8K, 92 MATH-500, 96 MMLU-Pro, 85 code), after fixes D-072..D-077:**
+- pytest PASS, doctor OK, free verifiers 0 errors. Calibration: math CERTIFIED (n=258, k=5); code and factual (MMLU-Pro) pooled, NOT certified (n=50 each, k=0, p=0.077 > per-family delta 0.05: too few calibration items; more labels fix this).
+- Validation (n=82): A 92.7% at $3.29/1k; cheapest-only 93.9% at $0.16/1k (the strong model is NOT more accurate on this sample; t3a only 75% on MBPP+); D 91.5% (excess 3.7% < eps 5%) at $1.31/1k (40% of strong-only; uncertified families fall back to the strongest, 43% of traffic).
+- 20 re-splits: N1 2/20 raw exceedances (= delta 10%), 0 significant, median cost 0.41 of strong-only; D-lite 2/20 at 0.95; global-beta 5/20 (unsafe) at 0.06. N1 keeps D-lite's safety at less than half its cost; the first run's 0/20 was partly small-sample luck.
+- Real N5 probes with D-077: 4 probes per model, t2a varied on 3 canaries and t3a on 1 (genuine noise), no truncation, 0 false alarms, all cells adopted their baselines.
