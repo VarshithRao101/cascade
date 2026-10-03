@@ -23,7 +23,7 @@ dependencies = [
 
 [project.optional-dependencies]
 server = ["fastapi>=0.110", "uvicorn>=0.29"]           # OpenAI-compatible API + UI
-api = ["litellm>=1.40"]                                # aggregator / Ollama / vLLM executors
+api = ["litellm>=1.40", "tenacity>=8"]                # aggregator / Ollama / vLLM executors (+retries)
 estimator = ["sentence-transformers>=3.0"]             # difficulty estimator (pulls torch)
 mcp = ["mcp>=2.3"]                                     # MCP server for Claude Code & co.
 keyring = ["keyring>=25"]                              # API keys in the OS keyring
