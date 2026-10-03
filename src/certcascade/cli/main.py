@@ -447,9 +447,14 @@ def evaluate_n2_cmd(resplits: int = 20, config_dir: str | None = None) -> None:
         for v in pts.values():
             attach_verdicts(v, vm)  # N1 verify-and-escalate is replayed inside each turn
         feat.save()
-        rep = evaluate_n2(rt.cfg, pol, rt.pipeline.flags, pts["train"], pts["calibration"],
-                          pts["validation"], history_tokens(sum(items.values(), [])), ex,
-                          pol.meta["epsilon"], resplits)
+        try:
+            rep = evaluate_n2(rt.cfg, pol, rt.pipeline.flags, pts["train"],
+                              pts["calibration"], pts["validation"],
+                              history_tokens(sum(items.values(), [])), ex,
+                              pol.meta["epsilon"], resplits)
+        except RuntimeError as e:  # e.g. no measured handoff drift yet: expected, not a crash
+            typer.echo(f"N2 evaluation not possible: {e}", err=True)
+            raise typer.Exit(2) from None
         text = format_n2(rep)
         out = Path(rt.cfg.settings.runs_dir) / "n2_report.md"
         out.write_text(text + "\n", encoding="utf-8")
@@ -700,7 +705,11 @@ def evaluate_length_cmd(resplits: int = 20, config_dir: str | None = None) -> No
         feat = Featurizer(art / "embeddings_cache.npz")
         est = DifficultyEstimator.load(art / "estimator.joblib", feat)
         pol = CalibratedPolicy.load(art / "policy.json")
-        rep = evaluate_length(rt, est, pol, resplits)
+        try:
+            rep = evaluate_length(rt, est, pol, resplits)
+        except RuntimeError as e:  # missing inputs: a clear message, not a traceback
+            typer.echo(f"length evaluation not possible: {e}", err=True)
+            raise typer.Exit(2) from None
         feat.save()
         text = format_length_report(rep, rt.cfg.policy.length_epsilon)
         out = Path(rt.cfg.settings.runs_dir) / "length_report.md"

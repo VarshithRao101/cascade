@@ -69,6 +69,9 @@ def evaluate_length(rt: Runtime, est: DifficultyEstimator, pol: CalibratedPolicy
                     resplits: int = 20, seed: int = 20261002) -> LengthReport:
     pts, dtok = _points(rt, est, pol, ["validation"])
     n = len(pts)
+    if n == 0:
+        raise RuntimeError("no length labels on the validation split: run "
+                           "`cascade labels-length` (paid; dry-run first)")
     delivered = []
     for p in pts:
         lp = pol.length_policy(p.family)
