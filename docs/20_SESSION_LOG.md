@@ -214,3 +214,5 @@ P2 starts on "next".
 - Validation (n=82): A 92.7% at $3.29/1k; cheapest-only 93.9% at $0.16/1k (the strong model is NOT more accurate on this sample; t3a only 75% on MBPP+); D 91.5% (excess 3.7% < eps 5%) at $1.31/1k (40% of strong-only; uncertified families fall back to the strongest, 43% of traffic).
 - 20 re-splits: N1 2/20 raw exceedances (= delta 10%), 0 significant, median cost 0.41 of strong-only; D-lite 2/20 at 0.95; global-beta 5/20 (unsafe) at 0.06. N1 keeps D-lite's safety at less than half its cost; the first run's 0/20 was partly small-sample luck.
 - Real N5 probes with D-077: 4 probes per model, t2a varied on 3 canaries and t3a on 1 (genuine noise), no truncation, 0 false alarms, all cells adopted their baselines.
+
+**2026-10-03 21:20 IST — paused by the owner** at 5,106 / 12,020 labels (free quotas of keys 1-5 nearly used; reset 00:00 UTC = 05:30 IST). Resume: `cascade labels --approve 5313727b --workers 40` (detached), nothing is redone. Snapshots for testing: `runs/snap_20261003` (4,202 labels) and `runs/snap_20261003b` (4,746 labels).
