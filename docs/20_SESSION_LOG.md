@@ -167,3 +167,19 @@ P2 starts on "next".
 - Bugs found by the phase checks: stale cells of superseded calibrations; cells depending only on probe fingerprints ignored announced metadata changes; the stream harness gave methods different streams (fixed).
 
 **Next:** owner approval for real labels (Q19); P7 (integration hardening: MCP server, UI screens, packaging) on "next".
+
+## Session 1 (continued) — 2026-10-03 — Phase P7
+
+**Owner:** "next" (P7), then "next ?" while P7 was finishing (completed and reported).
+
+**Built:** P7 parts 7.1-7.6 (see the [13](13_ROADMAP.md) P7 record). 248 tests passing.
+
+**Decisions:** D-058 … D-063.
+
+**Key findings:**
+- The doctor exposed that the real config pointed at mock-world artifacts (shared `runs/artifacts`); fixed with per-world artifacts and a foreign-policy guard (D-061).
+- MCP cold start was 26.5 s with the estimator; background warm-up cut the handshake to 2.7 s.
+- MCP SDK 2.x renamed FastMCP to `MCPServer` (`mcp.server.mcpserver`).
+- `| head` on a typer/rich command breaks the Windows console writer (OSError 22); not a CASCADE bug.
+
+**Next:** owner: approve real labels (Q19) and register the MCP server (Q28). P8 (Stage B, lab GPU) needs the lab GPU details (Q10) and "next".

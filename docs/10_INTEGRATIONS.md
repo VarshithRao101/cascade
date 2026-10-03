@@ -57,11 +57,13 @@ Built on the official MCP Python SDK. Transports: stdio (default) and streamable
 
 **Why agents benefit:** the returned **certificate** lets the calling agent decide whether to trust an answer without re-checking it. That makes CASCADE a risk-typed tool, and the demo can show caller-side savings.
 
+**Status 2026-10-03:** built on MCP Python SDK 2.3 (`MCPServer`); verified with the SDK's own client over stdio (`eval/runners/mcp_demo.py`), including from a fresh venv install. The Settings screen shows ready-to-copy snippets with the absolute config path.
+
 **Claude Code connection** (exact syntax to be re-verified against the current Claude Code docs at build time):
 ```bash
 claude mcp add cascade -- cascade mcp
 ```
-**Antigravity / other MCP clients:** add an MCP server entry with command `cascade` and args `["mcp"]`. The exact config format for each client is to be verified at build time and documented here with screenshots.
+**Antigravity / other MCP clients:** add an MCP server entry with command `cascade` and args `["mcp", "--config-dir", "<abs path>"]` (standard `mcpServers` JSON, shown in Settings). The exact Antigravity format still needs verifying on the owner's machine (Q28).
 
 **Proof it works (deliverable for U3):** a scripted demo in which Claude Code calls `cascade_ask` on a mixed set, plus logs showing certified answers, tiers, and costs.
 

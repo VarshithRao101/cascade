@@ -30,6 +30,7 @@ The details are in [docs/03_NOVELTY.md](docs/03_NOVELTY.md).
 - 2026-10-02: **Phase P4 COMPLETE on mock labels + controlled simulation** (170 tests): real verifiers, blind-spot audits, N1 end-to-end certificate, verify-and-escalate pipeline, X-N1 evaluation. P5 waits for "next".
 - 2026-10-02: **Phase P5 COMPLETE on mock labels + synthetic sessions** (209 tests): pre-filter, session hysteresis (N2) with a session-level certificate, break-even gates, workspace reuse. P6 (N5) waits for "next".
 - 2026-10-03: **Phase P6 (N5) COMPLETE on the mock world + synthetic change events** (240 tests): fingerprints/probes, change bus, localized revocation, fail-safe map, replay + carry-over recertification, audits + e-process, gated updates, E1-E6 stream experiments. P7 waits for "next".
+- 2026-10-03: **Phase P7 COMPLETE** (248 tests): MCP server (`cascade mcp`), all UI screens, packaging 0.1.0 (fresh-venv install verified), doctor. P8 (Stage B, lab GPU) waits for "next" + GPU details.
 - Workflow (D-022): split each phase into parts, test each part, run an end-of-phase check, then **stop and wait for "next"**.
 - Every change auto-pushes to the private repo via `scripts/autosync.py` (start: `scripts/start-autosync.ps1`). It only pushes while the repo is private.
 - **At the start of every session, check that the watcher is running** (a `pythonw` process with `autosync` in its command line) and restart it if not. It stops when the app session restarts (seen 2026-10-02).
@@ -42,6 +43,8 @@ The details are in [docs/03_NOVELTY.md](docs/03_NOVELTY.md).
 - Verifiers (N1): `cascade verify-labels` (judge calls paid: `--dry-run`, then `--approve`), then `cascade calibrate` (also audits + pairing), `cascade audit-verifiers`, `cascade evaluate-n1`, `cascade simulate-n1`
 - Calibrate: `cascade calibrate` (routing + N1 verify/escalate + N4 length + N2 sessions + break-even; writes `runs/artifacts/`). Sessions/gates: `cascade evaluate-n2`, `cascade evaluate-gates` Evaluate: `cascade evaluate-d`, `cascade evaluate-length`. Length labels: `cascade labels-length`. Mock sandbox config: `runs/mockcheck/config` (setup D)
 - N5: `cascade check-changes [--probe]`, `cascade recertify <executor>` (mock only until a paid dry-run path exists), `cascade propose-update --shift X`, `cascade n5-stream` (mock world). Experiment worlds: copy `runs/mockcheck` (own db + artifacts) before changing models
+- MCP: `cascade mcp [--config-dir DIR]`; demo `python eval/runners/mcp_demo.py --config-dir runs/mockcheck/config`. Doctor: `cascade doctor [--offline]`. Wheel: `pip wheel . --no-deps -w dist`
+- Artifacts are per world (D-061): mock world = `runs/mockcheck/artifacts`; real config = `runs/artifacts` (empty until a real `cascade calibrate`)
 - UI dev: `cd ui && npm run dev` (proxies to :8787); `npm run build` writes into `src/certcascade/server/static`
 
 ## Hard rules (never break)

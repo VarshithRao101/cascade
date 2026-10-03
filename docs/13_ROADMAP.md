@@ -1,6 +1,6 @@
 # 13 — Roadmap
 
-**Current position: P6 (N5, lead novelty) COMPLETE on the mock world + synthetic change events (2026-10-03). The motapis provider is connected; real label collection waits for the owner's approval code (pilot `9887b389`, full `5313727b`). P7 (integration hardening: MCP, UI, packaging) waits for "next".**
+**Current position: P7 (integration hardening) COMPLETE (2026-10-03): MCP server, all UI screens, packaging 0.1.0 with a fresh-venv install test, doctor. Real label collection waits for the owner's approval code (pilot `9887b389`, full `5313727b`). P8 (Stage B: lab GPU, local models, energy) waits for "next" and the lab GPU details (Q10).**
 
 Workflow (D-022): parts → test each part → end-of-phase check → wait for "next".
 
@@ -217,3 +217,19 @@ Carry forward:
 - Real-provider replay and probes need dry-run estimates + approval (probes: 16 calls per executor).
 - `n5.fingerprint=false` exists only in the stream harness (N5-eproc); wire it into `check-changes` for the real-data ablation.
 - Theorem A write-up (P9), including the undetected-window term measured here (probe interval / e-process delay).
+
+## P7 completion record (2026-10-03)
+| Part | Delivered | Tests |
+|---|---|---|
+| 7.1 | MCP server (D-058): 5 tools + 3 resources, `cascade mcp`, side-effect-free `Pipeline.preview()`, background warm-up with a load lock | 2 (in-process + real stdio subprocess) |
+| 7.2 | UI backend: `/cascade/v1/events`, `/ledger/overview` (serving vs offline costs), `GET/PUT /config/models` (whole-config validation, D-062), write-only `POST /keys` (keyring/.env, D-059), `/settings` (MCP snippets) | 6 |
+| 7.3 | UI screens (D-063): Certificates, Ledger, Models & Tiers (+ masked key entry), Settings; navigation; onboarding banner when a configured provider has no key; checked at desktop and 375 px (no page-level horizontal scroll) | build + tsc |
+| 7.4 | Packaging (D-060): extras, version 0.1.0, wheel with UI/templates/SQL; fresh venv `[server,mcp]` -> init, doctor, smoke (95% mock accuracy, ledger reconciled), ask, MCP demo all pass | manual (scripted) |
+| 7.5 | `cascade doctor`: extras, key source (never the value), provider reachability via /models (free), DB quick_check, certificate counts, fingerprint age, calibration/world mismatch (D-061), GPU | manual |
+| 7.6 | `eval/runners/mcp_demo.py` (U3 scripted demo) on the fresh install and on the calibrated mock world | manual |
+
+End-of-phase check:
+- `pytest`: 248 passed. `ruff` clean. UI `tsc` + build clean.
+- Real config doctor: motapis key set (env), provider reachable (17 models), no calibration yet (correct after D-061).
+- MCP demo on the calibrated mock world: arithmetic and greetings -> T0 rules (low assurance); a factual question -> T1 certified; a proof -> T2 certified; medical dosage -> T3 (severity floor); connect time 2.7 s.
+- Not done (needs the owner): registering with the real Claude Code (`claude mcp add cascade -- cascade mcp --config-dir <path>` changes the owner's Claude config) and verifying Antigravity's config format (Q28). Tauri wrapper not started (optional, Q12).
