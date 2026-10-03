@@ -15,6 +15,10 @@ Methods:
               carry-over after `recert_delay` steps (labels = flip set)
   N5-full     same detection and fail-safe, but recertification relabels everything
               (labels = whole calibration set): the oracle-cost baseline for Proposition C
+  N5-eproc    no fingerprints (n5.fingerprint=false ablation): only audits + e-process can
+              notice a change; measures silent-change detection delay
+All methods see the SAME query stream (separate RNGs for traffic and audits); probes run
+every `probe_every` steps at an offset not aligned with the change.
 Correctness and verifier verdicts come from the live mock executors/verifiers (the same
 seeds as the label matrix), so a changed component really changes answers. Everything here
 is SYNTHETIC: it tests the mechanism, not real models.
@@ -129,7 +133,8 @@ def run_stream(policy: CalibratedPolicy, world: World, stream: list[tuple[Item, 
                event: str, method: str, t_change: int = 1000, steps: int = 4000,
                window: int = 200, audit_rate: float = 0.05, alpha: float = 0.05,
                recert_delay: int = 200, probe_every: int = 250, seed: int = 7) -> StreamResult:
-    rng = random.Random(seed)
+    rng = random.Random(seed)  # traffic: identical for every method
+    arng = random.Random(seed + 1)  # audits (separate, so methods see the same stream)
     eps = policy.meta["epsilon"]
     new_world, comp, announced = _changed(event, world)
     hard = sorted(stream, key=lambda x: -latent_difficulty(x[0]))[: max(50, len(stream) // 4)]
@@ -171,9 +176,9 @@ def run_stream(policy: CalibratedPolicy, world: World, stream: list[tuple[Item, 
         if method == "static":
             continue
         # --- detection: announced fingerprint changes (checked every step, free)
-        if t >= t_change and detect_at is None:
+        if t >= t_change and detect_at is None and method != "N5-eproc":
             fired = announced
-            if not fired and comp in live.executors and t % probe_every == 0:
+            if not fired and comp in live.executors and t % probe_every == probe_every // 3:
                 fired = probe(live.executors[comp])[0] != base_probe[comp]
             if fired:
                 detect_at = t
@@ -186,7 +191,7 @@ def run_stream(policy: CalibratedPolicy, world: World, stream: list[tuple[Item, 
                 recert_at = t + recert_delay
         # --- audits + e-process on certified (non-revoked) cells
         if (fam, entry) not in revoked and o.executor != strongest and \
-                rng.random() < audit_rate:
+                arng.random() < audit_rate:
             st = monitors.setdefault((fam, entry), MonitorState(f"{fam}|{entry}", 1))
             if update(st, loss, eps, alpha):
                 revoked.add((fam, entry))
@@ -222,25 +227,27 @@ def run_stream(policy: CalibratedPolicy, world: World, stream: list[tuple[Item, 
 
     after = run.losses[t_change:]
     wins = [mean(after[i:i + window]) for i in range(0, len(after) - window + 1, window)]
+    pre = [mean(run.losses[i:i + window]) for i in range(0, t_change - window + 1, window)]
     return StreamResult(event, method, steps, t_change, mean(run.losses[:t_change]),
                         mean(after), max(wins) if wins else 0.0,
                         sum(w > eps for w in wins), len(wins),
                         None if detect_at is None else detect_at - t_change, labels,
-                        mean(run.costs[t_change:]), "")
+                        mean(run.costs[t_change:]),
+                        f"pre-change windows > eps: {sum(w > eps for w in pre)}/{len(pre)}")
 
 
 def format_stream(rows: list[StreamResult], eps: float) -> str:
     base = {(r.event): r.cost_ratio_after for r in rows if r.method == "static"}
     lines = [f"N5 stream experiments (MOCK world, SYNTHETIC events; eps={eps}; window 200)",
              "| Event | Method | excess before | excess after | peak window | windows > eps | "
-             "detection delay | labels | cost after vs static |",
-             "|---|---|---|---|---|---|---|---|---|"]
+             "detection delay | labels | cost after vs static | noise floor |",
+             "|---|---|---|---|---|---|---|---|---|---|"]
     for r in rows:
         cr = r.cost_ratio_after / base[r.event] if base.get(r.event) else 1.0
         lines.append(f"| {r.event} | {r.method} | {r.excess_before:.1%} | {r.excess_after:.1%} | "
                      f"{r.peak_window:.1%} | {r.violating_windows}/{r.windows_after} | "
                      f"{'-' if r.detect_delay is None else r.detect_delay} | {r.labels} | "
-                     f"{cr:.2f} |")
+                     f"{cr:.2f} | {r.notes} |")
     return "\n".join(lines)
 
 

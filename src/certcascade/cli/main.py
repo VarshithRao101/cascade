@@ -619,7 +619,7 @@ def n5_stream_cmd(events: str = "E1,E2,E3,E4,E6", steps: int = 4000, t_change: i
         world = mock_world(rt.cfg)
         rows = []
         for ev in events.split(","):
-            for m in ("static", "N5", "N5-full"):
+            for m in ("static", "N5", "N5-full", "N5-eproc"):
                 rows.append(run_stream(pol, world, stream, cal, train, ev.strip(), m,
                                        t_change, steps, audit_rate=audit_rate))
         text = format_stream(rows, pol.meta["epsilon"])
