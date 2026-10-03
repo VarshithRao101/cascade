@@ -89,3 +89,12 @@ def test_gold_answers_grade_correct(name):
             ref = f"```python\n{it.answer}\n```"
         ok, got = grade(it, ref)
         assert ok, f"{it.id}: gold did not grade correct (extracted {got!r})"
+
+
+def test_bare_latex_answers_are_parsed():
+    # real minimax-m3 output (2026-10-03): bare LaTeX, no $...$ or \boxed
+    from certcascade.evalkit.grading import grade_math_expr
+
+    assert grade_math_expr("\\sqrt{117}", "3\\sqrt{13}")[0]
+    assert grade_math_expr("Answer: \\frac{1}{2}.", "0.5")[0]
+    assert not grade_math_expr("\\sqrt{116}", "3\\sqrt{13}")[0]

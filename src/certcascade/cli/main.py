@@ -126,6 +126,44 @@ def labels(
         rt.close()
 
 
+@app.command(name="labels-regrade")
+def labels_regrade(apply: bool = typer.Option(True, "--apply/--dry-run"),
+                   config_dir: str | None = None) -> None:
+    """Re-grade stored answers with the current graders (free: no model calls). Use after a
+    grader fix; prints every changed label count per executor and dataset."""
+    from collections import Counter
+
+    from certcascade.evalkit.datasets import load_items
+    from certcascade.evalkit.grading import grade
+    from certcascade.evalkit.matrix import TASK_OF_DATASET
+    from certcascade.runtime import build_runtime
+
+    rt = build_runtime(config_dir)
+    try:
+        items = {it.id: it for name in TASK_OF_DATASET for it in load_items(name)}
+        rows = rt.db.query("SELECT item_id, executor_id, prompt_hash, sample, text, correct "
+                           "FROM labels WHERE text IS NOT NULL AND text != ''")
+        changed: Counter = Counter()
+        updates = []
+        for item_id, ex, ph, sample, text, old in rows:
+            it = items.get(item_id)
+            if it is None or it.grading == "code_tests":
+                continue  # code labels come from test runs, not text extraction
+            ok, extracted = grade(it, text)
+            if int(ok) != int(old):
+                changed[(ex, it.dataset, f"{old}->{int(ok)}")] += 1
+                updates.append((int(ok), extracted, item_id, ex, ph, sample))
+        if apply and updates:
+            rt.db.executemany("UPDATE labels SET correct=?, extracted=? WHERE item_id=? AND "
+                              "executor_id=? AND prompt_hash=? AND sample=?", updates)
+    finally:
+        rt.close()
+    typer.echo(f"{len(rows)} stored answers re-graded; {len(updates)} labels changed"
+               + ("" if apply else " (dry run: nothing written)"))
+    for (ex, ds, ch), n in sorted(changed.items()):
+        typer.echo(f"  {ex:<12} {ds:<10} {ch}: {n}")
+
+
 @app.command(name="labels-length")
 def labels_length(
     datasets: str = "gsm8k,math500,mmlu_pro,humanevalplus,mbppplus",
