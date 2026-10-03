@@ -626,8 +626,18 @@ class Pipeline:
             art = Path(self.cfg.settings.artifacts_dir)
             if not (art / "estimator.joblib").exists() or not (art / "policy.json").exists():
                 return None
-            self._d_cache = (DifficultyEstimator.load(art / "estimator.joblib"),
-                             CalibratedPolicy.load(art / "policy.json"))
+            policy = CalibratedPolicy.load(art / "policy.json")
+            used = {e for tp in policy.tasks.values() for e in tp.executors}
+            if not used <= set(self.executors):
+                # Artifacts of another world (e.g. mock models under a real config): never
+                # route with them; Setup D falls back to strong-only until recalibrated.
+                import sys
+
+                unknown = sorted(used - set(self.executors))
+                print(f"warning: {art}/policy.json names executors {unknown} that are not "
+                      "configured; ignoring it (run `cascade calibrate`)", file=sys.stderr)
+                return None
+            self._d_cache = (DifficultyEstimator.load(art / "estimator.joblib"), policy)
         return self._d_cache
 
     # --------------------------------------------------------------- helpers

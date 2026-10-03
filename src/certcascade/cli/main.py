@@ -835,7 +835,17 @@ def doctor(config_dir: str | None = None,
         else:
             checks["db"] = f"{db_path}: not created yet"
         art = os.path.join(cfg.settings.artifacts_dir, "policy.json")
-        checks["calibration"] = "present" if os.path.exists(art) else "none (strong-only)"
+        if os.path.exists(art):
+            from pathlib import Path
+
+            pol = json.loads(Path(art).read_text(encoding="utf-8"))
+            used = {e for t in pol["tasks"].values() for e in t["executors"]}
+            ids = {sm.id for _, sm in cfg.models.all_submodels()}
+            checks["calibration"] = ("present" if used <= ids else
+                                     f"MISMATCH: policy names {sorted(used - ids)} (ignored; "
+                                     "recalibrate)")
+        else:
+            checks["calibration"] = "none (strong-only until `cascade calibrate`)"
     except CascadeError as e:
         checks["config"] = f"ERROR: {e}"
     try:
