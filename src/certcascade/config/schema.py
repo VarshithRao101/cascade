@@ -58,6 +58,11 @@ class SubModelConfig(_Strict):
     ctx: int = Field(8192, ge=256)
     family: str = "unknown"
     mock: MockParams | None = None
+    # Sampling: 0 = deterministic where possible (default). Reasoning models may reject 0;
+    # set `temperature: null` to send none (provider default) and record it (D-064).
+    temperature: float | None = Field(0.0, ge=0.0, le=2.0)
+    reasoning_effort: Literal["none", "minimal", "low", "medium", "high"] | None = None
+    timeout_s: float = Field(180.0, gt=0.0)
 
 
 class TierConfig(_Strict):

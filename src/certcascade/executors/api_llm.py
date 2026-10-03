@@ -29,14 +29,14 @@ def litellm_model_name(provider: ProviderConfig, model: str) -> str:
 
 class LiteLLMExecutor:
     def __init__(self, sm: SubModelConfig, provider: ProviderConfig,
-                 temperature: float = 0.0, timeout_s: float = DEFAULT_TIMEOUT_S,
+                 temperature: float | None = None, timeout_s: float | None = None,
                  num_retries: int = 2) -> None:
         self.id = sm.id
         self.sm = sm
         self.provider = provider
         self.model_name = litellm_model_name(provider, sm.model)
-        self.temperature = temperature
-        self.timeout_s = timeout_s
+        self.temperature = sm.temperature if temperature is None else temperature
+        self.timeout_s = timeout_s if timeout_s is not None else sm.timeout_s
         self.num_retries = num_retries
         self._reported: dict[str, str] = {}
 
@@ -63,11 +63,14 @@ class LiteLLMExecutor:
             model=self.model_name,
             messages=[m.model_dump() for m in task.messages],
             max_tokens=task.max_tokens,
-            temperature=self.temperature,
             api_base=self.provider.base_url,
             timeout=self.timeout_s,
             num_retries=self.num_retries,
         )
+        if self.temperature is not None:
+            kwargs["temperature"] = self.temperature
+        if self.sm.reasoning_effort is not None:
+            kwargs["reasoning_effort"] = self.sm.reasoning_effort
         key = self._api_key()
         if key:
             kwargs["api_key"] = key

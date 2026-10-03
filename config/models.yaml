@@ -16,4 +16,7 @@ tiers:
       - {id: t2a, provider: motapis, model: grok-4.6, ctx: 128000, family: xai}
   T3:
     submodels:
-      - {id: t3a, provider: motapis, model: gpt-6-astra, ctx: 128000, family: openai}
+      # Reasoning model: rejects temperature 0 while reasoning (measured 2026-10-03), so no
+      # temperature is sent (provider default). Its answers are not deterministic (D-064).
+      - {id: t3a, provider: motapis, model: gpt-6-astra, ctx: 128000, family: openai,
+         temperature: null}
