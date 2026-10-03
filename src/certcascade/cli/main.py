@@ -724,6 +724,17 @@ def report(run_id: str, config_dir: str | None = None) -> None:
 
 
 @app.command()
+def mcp(config_dir: str | None = None) -> None:
+    """Run the MCP server over stdio (Claude Code: `claude mcp add cascade -- cascade mcp`)."""
+    try:
+        from certcascade.server.mcp_server import run_stdio
+    except ImportError:
+        typer.echo("the MCP SDK is missing: pip install 'certcascade[mcp]'", err=True)
+        raise typer.Exit(2) from None
+    run_stdio(config_dir)
+
+
+@app.command()
 def serve(config_dir: str | None = None, host: str | None = None, port: int | None = None) -> None:
     """Start the OpenAI-compatible API (UI arrives in U0/U1)."""
     import uvicorn

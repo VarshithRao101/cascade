@@ -561,6 +561,51 @@ class Pipeline:
         self.db.execute("INSERT OR REPLACE INTO turns VALUES (?,?,?,?,?,?)",
                         (sid, st.turns, req.query_id, delivered, int(switched), handoff_removed))
 
+    def preview(self, text: str, task_hint: str | None = None) -> dict:
+        """Route preview (MCP `cascade_route_preview`): pre-filter, estimate, planned cell and
+        its certificate state, fail-safe target. Nothing is executed, logged or charged
+        beyond local CPU time; sessions are not advanced."""
+        pf = prefilter(text) if self.flags.on("prefilter.enabled") else PrefilterResult()
+        out: dict = {"prefilter": {"action": pf.action, "rule": pf.rule}}
+        if pf.action == "answer":
+            out.update(executor="rules", tier="T0", answer=pf.answer)
+            return out
+        d = self._d_components()
+        if d is None:
+            tier = self.cfg.policy.strong_tier
+            out.update(setup="A", tier=tier,
+                       executor=self.cfg.models.tiers[tier].submodels[0].id,
+                       note="no calibrated policy: strong-only")
+            return out
+        est_model, policy = d
+        est = est_model.predict(text)
+        task = task_hint or est.task_type
+        out["estimate"] = {"score": round(est.score, 3), "uncertainty": round(est.uncertainty, 3),
+                           "task": task, "length_class": est.length_class,
+                           "severity": est.severity}
+        tp = policy.for_task(task)
+        if tp is None:
+            out.update(executor=[s.id for _, s in self.cfg.models.all_submodels()][-1],
+                       note=f"task '{task}' not calibrated -> strongest")
+            return out
+        idx, bumped = tp.route(est.score, est.uncertainty)
+        if pf.action == "strongest":
+            idx, bumped = len(tp.executors) - 1, False
+        ex_id = tp.executors[idx]
+        vid = tp.verifier_for(idx)
+        key = CellKey(task_type=task, executor_id=ex_id, verifier_id=vid or "none",
+                      band=tp.band(idx))
+        cell = self.registry.lookup(key)
+        out.update(executor=ex_id, tier=self.cfg.models.submodel(ex_id)[0], verifier=vid,
+                   margin_bump=bumped, cell=key.cell_id, cell_state=cell.state,
+                   epsilon=cell.epsilon, delta=cell.delta, epoch=cell.epoch,
+                   escalation_path=[tp.executors[j] for j in range(idx, len(tp.executors))]
+                   if tp.verify else [ex_id])
+        if cell.state == "REVOKED":
+            t = self.registry.failsafe_for(key, tp.executors)
+            out["failsafe_to"] = t.key.cell_id if t else None
+        return out
+
     def warmup(self) -> bool:
         """Load Setup D components and run one prediction so the first user request is fast.
         Returns False when no calibrated policy exists (Setup D then falls back to A)."""
