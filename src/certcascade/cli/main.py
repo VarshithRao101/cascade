@@ -905,6 +905,9 @@ def doctor(config_dir: str | None = None,
             checks["calibration"] = ("present" if used <= ids else
                                      f"MISMATCH: policy names {sorted(used - ids)} (ignored; "
                                      "recalibrate)")
+            if used <= ids and cfg.policy.profiles["cascade"].setup == "A":
+                checks["calibration"] = ("present, NOT SERVED: profile 'cascade' is setup A "
+                                         "(strong-only); set `setup: D` in policy.yaml")
         else:
             checks["calibration"] = "none (strong-only until `cascade calibrate`)"
     except CascadeError as e:

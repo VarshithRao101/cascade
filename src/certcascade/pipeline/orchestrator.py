@@ -576,22 +576,44 @@ class Pipeline:
         self.db.execute("INSERT OR REPLACE INTO turns VALUES (?,?,?,?,?,?)",
                         (sid, st.turns, req.query_id, delivered, int(switched), handoff_removed))
 
-    def preview(self, text: str, task_hint: str | None = None) -> dict:
+    def preview(self, text: str, task_hint: str | None = None,
+                profile: str = "cascade") -> dict:
         """Route preview (MCP `cascade_route_preview`): pre-filter, estimate, planned cell and
-        its certificate state, fail-safe target. Nothing is executed, logged or charged
-        beyond local CPU time; sessions are not advanced."""
+        its certificate state, fail-safe target. It reports what `handle` WILL do for this
+        profile (a Setup A profile serves strong-only even when a calibrated policy exists;
+        the calibrated route is then shown under `calibrated_route`, D-076). Nothing is
+        executed, logged or charged beyond local CPU time; sessions are not advanced."""
         pf = prefilter(text) if self.flags.on("prefilter.enabled") else PrefilterResult()
         out: dict = {"prefilter": {"action": pf.action, "rule": pf.rule}}
         if pf.action == "answer":
             out.update(executor="rules", tier="T0", answer=pf.answer)
             return out
-        d = self._d_components()
-        if d is None:
+        prof = self.cfg.policy.profiles.get(profile, self.cfg.policy.profiles["cascade"])
+        if prof.setup == "A":
             tier = self.cfg.policy.strong_tier
             out.update(setup="A", tier=tier,
                        executor=self.cfg.models.tiers[tier].submodels[0].id,
+                       note=f"profile '{profile}' uses setup A (strong-only); set its "
+                            f"`setup: D` in policy.yaml to serve with the certificate")
+            planned = self._preview_d(text, task_hint, pf)
+            if planned is not None:
+                out["calibrated_route"] = planned
+            return out
+        out["setup"] = "D"
+        planned = self._preview_d(text, task_hint, pf)
+        if planned is None:
+            tier = self.cfg.policy.strong_tier
+            out.update(tier=tier, executor=self.cfg.models.tiers[tier].submodels[0].id,
                        note="no calibrated policy: strong-only")
             return out
+        out.update(planned)
+        return out
+
+    def _preview_d(self, text: str, task_hint: str | None, pf) -> dict | None:
+        out: dict = {}
+        d = self._d_components()
+        if d is None:
+            return None
         est_model, policy = d
         est = est_model.predict(text)
         task = task_hint or est.task_type
