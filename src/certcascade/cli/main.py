@@ -528,7 +528,7 @@ def propose_update_cmd(shift: float = 0.5, apply: bool = typer.Option(
     from certcascade.calibration.cells import build_cells
     from certcascade.calibration.n1 import attach_verdicts
     from certcascade.certificate.changes import component_fingerprints
-    from certcascade.certificate.gate import gate_update, propose_shift
+    from certcascade.certificate.gate import gate_update, merge, propose_shift
     from certcascade.core.ids import now_iso
     from certcascade.estimator import DifficultyEstimator
     from certcascade.estimator.features import Featurizer
@@ -551,15 +551,16 @@ def propose_update_cmd(shift: float = 0.5, apply: bool = typer.Option(
         for fam, r in sorted(res.families.items()):
             typer.echo(f"  {fam:<9} n={r['n']} k={r.get('k')} p={r.get('p_value', 1):.4f} "
                        f"{'CERTIFIED' if r['certified'] else 'FAILS'} cuts={r.get('cuts')}")
-        typer.echo(("ACCEPTED: " if res.accepted else "REJECTED: ") + res.reason)
+        typer.echo(("ACCEPTED: " if res.accepted else "PARTIAL/REJECTED: ") + res.reason)
+        new = merge(old, new, res)
         rt.db.execute("INSERT INTO change_events (ts, kind, component, old_fp, new_fp, detail, "
                       "cells_revoked) VALUES (?,?,?,?,?,?,?)",
                       (now_iso(), "router_update", "policy", old.version, new.version,
                        json.dumps({"shift": shift, "accepted": res.accepted,
-                                   "applied": res.accepted and apply,
+                                   "applied": bool(res.accepted_families) and apply,
                                    "families": res.families}), 0))
-        if res.accepted and apply:
-            new.meta["gated_update"] = {"shift": shift, "from": old.version}
+        if res.accepted_families and apply:
+            new.meta["gated_update"]["shift"] = shift
             new.save(art / "policy.json")
             rt.pipeline._d_cache = None
             fps = component_fingerprints(rt.pipeline)
