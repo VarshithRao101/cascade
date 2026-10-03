@@ -7,6 +7,7 @@ stays frozen) runs through the calibrated policy. At step `t_change` one event h
   E3  verifier swap (a paired verifier's blind spot grows; its config fingerprint changes)
   E4  traffic drift (the stream shifts to the hardest items; nothing is announced)
   E6  silent substitution (small tier much worse; same name and metadata fingerprint)
+  E6m silent substitution of the MID tier (it carries most traffic): a harmful silent change
 Methods:
   static      calibrate once, never revoke (what conformal cascades do today)
   N5          metadata check every step (announced changes), behavioral probe every
@@ -43,7 +44,7 @@ from certcascade.pipeline.execution import execute_with_guard
 from certcascade.router.policy import CalibratedPolicy, TaskPolicy
 from certcascade.verifiers.mock import MockVerifier, mock_is_correct
 
-EVENTS = ("E1", "E2", "E3", "E4", "E6")
+EVENTS = ("E1", "E2", "E3", "E4", "E6", "E6m")
 
 
 @dataclass
@@ -101,13 +102,13 @@ class _Run:
 def _changed(event: str, world: World) -> tuple[World, str, bool]:
     """(new world, changed component, announced?)."""
     w = World(dict(world.executors), dict(world.verifiers), world.agreement, world.price)
-    if event in ("E1", "E2", "E6"):
+    if event in ("E1", "E2", "E6", "E6m"):
         eid = "mock-small" if event == "E6" else "mock-mid"
         old = w.executors[eid]
-        skill = {"E1": 0.55, "E2": 0.90, "E6": 0.35}[event]
+        skill = {"E1": 0.55, "E2": 0.90, "E6": 0.35, "E6m": 0.30}[event]
         w.executors[eid] = MockExecutor(old.id, old.model,
                                         old.params.model_copy(update={"skill": skill}))
-        return w, eid, event != "E6"
+        return w, eid, event not in ("E6", "E6m")
     if event == "E3":
         vid = next(iter(w.verifiers))
         v = w.verifiers[vid]
