@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import time
 
+from certcascade.certificate.monitor import Monitor
 from certcascade.certificate.registry import SqliteCellRegistry
 from certcascade.concise.length_policy import MAX_TOKENS
 from certcascade.concise.style import system_prompt
@@ -72,6 +73,9 @@ class Pipeline:
         self._d_cache = None
         self.workspace = Workspace(db, cfg.settings.workspace_ttl_s,
                                    enabled=cfg.settings.log_content)
+        self.monitor = Monitor(db, cfg.policy.profiles["cascade"].epsilon,
+                               cfg.policy.monitor_alpha, cfg.policy.audit_rate,
+                               targeted=self.flags.on("n5.audit_targeted"))
 
     # ------------------------------------------------------------------ runs
     def start_run(
@@ -363,6 +367,11 @@ class Pipeline:
         tr.event(q, "concise.final", "S10", length_class=length_class, reason=length_why,
                  tokens_out=result.tokens_out, truncated=result.finish_reason == "length")
 
+        # N5 monitoring: count traffic + label-free signal; maybe audit; e-process alarm.
+        if setup == "D" and self.flags.on("n5.enabled") and cell.state == "CERTIFIED":
+            rows += self._monitor(rid, req, key, cell, task, result, sm.id, escalations,
+                                  tp.executors[-1] if tp is not None else sm.id)
+
         # S11 ledger.
         self.ledger.write(rows)
         cost_terms: dict[str, float] = {}
@@ -408,6 +417,50 @@ class Pipeline:
         )
         tr.event(q, "done", "S11", assurance=assurance, latency_ms=latency)
         return resp
+
+    def _monitor(self, rid, req, key, cell, task, result, delivered: str, escalations: int,
+                 strongest: str) -> list[CostRow]:
+        """Audit (exogenous label) a sample of certified traffic and feed the e-process.
+        Loss = G-rel: delivered answer wrong while the strongest executor's is right. With
+        ground truth (evaluations) both are graded; online the strongest is the reference
+        (loss = disagreement). An alarm revokes the cell; fail-safe routing takes over."""
+        from certcascade.verifiers.answers import answers_agree
+        from certcascade.verifiers.mock import mock_is_correct
+
+        q = req.query_id
+        st = self.monitor.observe(key.cell_id, cell.epoch, failed_check=escalations > 0)
+        if delivered == strongest:
+            return []  # zero excess by definition: nothing to audit
+        p = self.monitor.audit_probability(st, cell.n, cell.k)
+        if not self.monitor.should_audit(q, p):
+            return []
+        ref, ref_rounds = execute_with_guard(self.executors[strongest], task)
+        cost = sum(self.pricer.cost(strongest, r.tokens_in, r.tokens_out, r.cached_tokens)
+                   for r in ref_rounds)
+        row = self._row(rid, req, "S11", "audit", "audit", executor_id=strongest,
+                        tokens_in=ref.tokens_in, tokens_out=ref.tokens_out, cost_usd=cost,
+                        cell_id=key.cell_id, extra={"p_audit": round(p, 4)})
+        gold = req.meta.get("answer")
+        if gold is not None:  # evaluation: ground truth (mock: exact match)
+            ok_d = mock_is_correct(result.text, str(gold))
+            ok_s = mock_is_correct(ref.text, str(gold))
+            loss, labeler = int(not ok_d and ok_s), "ground_truth"
+        else:
+            agree = answers_agree(str(task.meta.get("task_type", "other")), result.text,
+                                  ref.text)
+            if agree is None:
+                self.trace.event(q, "audit", "S11", cell=key.cell_id, label=None,
+                                 reason="no comparable answer for this task type")
+                return [row]
+            loss, labeler = int(not agree), "strong_reference"
+        alarm = self.monitor.record_audit(st, q, loss, labeler, cost, f"p={p:.3f}")
+        self.trace.event(q, "audit", "S11", cell=key.cell_id, label=loss, labeler=labeler,
+                         log_k=round(st.log_k, 3), n=st.n, alarm=alarm)
+        if alarm:
+            self.registry.revoke_cell(key.cell_id, f"e-process alarm after {st.n} audits "
+                                      f"({st.losses} losses)")
+            self.trace.event(q, "revoked", "S11", cell=key.cell_id, reason="e-process alarm")
+        return [row]
 
     def _reuse_answer(self, rid, req, profile, hit, rows, t0) -> CascadeResponse:
         """S8 cache hit: the delivered answer of an identical earlier request under the same

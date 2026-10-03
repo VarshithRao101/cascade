@@ -134,6 +134,10 @@ class PolicyConfig(_Strict):
     session_delta: float = Field(0.10, gt=0.0, lt=1.0)
     # Break-even (P5): $ value of one second of added latency (0 = latency is free).
     latency_value_per_s: float = Field(0.0, ge=0.0)
+    # N5 monitoring (P6): share of certified traffic audited (targeted allocation scales it
+    # per cell) and the e-process false-alarm level α.
+    audit_rate: float = Field(0.05, ge=0.0, le=1.0)
+    monitor_alpha: float = Field(0.05, gt=0.0, lt=1.0)
     session_drift_down: float | None = Field(None, ge=0.0, le=1.0)
     session_drift_up: float | None = Field(None, ge=0.0, le=1.0)
     session_drift_source: str = "unset"  # "switch-matrix <date>" or "SYNTHETIC"

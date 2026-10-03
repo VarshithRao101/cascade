@@ -19,6 +19,7 @@ flags:
   n4.risk_length: true
   n5.enabled: true
   n5.carry_over: true
+  n5.audit_targeted: true
   n5.failsafe: true
   n5.fingerprint: true
   ws.reuse: true
