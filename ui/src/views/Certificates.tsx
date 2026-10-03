@@ -24,8 +24,14 @@ export function Certificates() {
 
   const shown = useMemo(() => {
     if (!cells) return []
-    // Revoked cells whose reason is "superseded" belong to older calibrations.
-    return cells.filter((c) => showRetired || !(c.state === 'REVOKED' && (c.revoke_reason ?? '').startsWith('superseded')))
+    // Cells of policy versions that no longer serve traffic belong to older calibrations.
+    const live = new Set(cells.filter((c) => c.state !== 'REVOKED').map((c) => c.deps.policy))
+    return cells.filter(
+      (c) =>
+        showRetired ||
+        c.state !== 'REVOKED' ||
+        (live.size > 0 && live.has(c.deps.policy) && !(c.revoke_reason ?? '').startsWith('superseded')),
+    )
   }, [cells, showRetired])
   const tasks = useMemo(() => [...new Set(shown.map((c) => c.key.task_type))].sort(), [shown])
   const counts = useMemo(() => {
