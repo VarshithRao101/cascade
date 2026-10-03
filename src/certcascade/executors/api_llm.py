@@ -124,16 +124,42 @@ def retire_key(env: str | None, reason: str) -> None:
           flush=True)
 
 
-def active_key_env(provider: ProviderConfig) -> str | None:
-    """The first non-retired key of [api_key_env, *fallback_key_envs]; None if all are."""
-    chain = [e for e in [provider.api_key_env, *provider.fallback_key_envs] if e]
-    if not chain:
-        return None
+_PRESENT: dict[str, tuple[float, bool]] = {}
+
+
+def _has_key(env: str) -> bool:
+    """Is a value stored for this key name (env or keyring)? Cached for 60 s; the value itself
+    is never kept here."""
+    now = time.monotonic()
+    hit = _PRESENT.get(env)
+    if hit and now - hit[0] < 60:
+        return hit[1]
+    from certcascade.config.secrets import get_key
+
+    ok = bool(get_key(env))
+    _PRESENT[env] = (now, ok)
+    return ok
+
+
+def usable_keys(provider: ProviderConfig) -> list[str]:
+    """Keys to use right now (D-070): every non-retired, present key of [api_key_env,
+    *extra_key_envs] IN PARALLEL; when all of those are retired, the first usable
+    fallback key alone. Keys that are not set (e.g. not added to .env yet) are skipped."""
     gone = retired_keys()
-    for env in chain:
-        if env not in gone:
-            return env
-    return None
+
+    def ok(e: str | None) -> bool:
+        return bool(e) and e not in gone and _has_key(e)
+
+    par = [e for e in dict.fromkeys([provider.api_key_env, *provider.extra_key_envs]) if ok(e)]
+    if par:
+        return par
+    return [e for e in provider.fallback_key_envs if ok(e)][:1]
+
+
+def active_key_env(provider: ProviderConfig) -> str | None:
+    """The first usable key (see usable_keys); None if every key is retired or missing."""
+    keys = usable_keys(provider)
+    return keys[0] if keys else None
 
 
 class KeySlot:
@@ -142,18 +168,16 @@ class KeySlot:
 
     def __init__(self, provider: ProviderConfig) -> None:
         self.provider = provider
-        chain = [provider.api_key_env, *provider.fallback_key_envs]
+        chain = [provider.api_key_env, *provider.extra_key_envs, *provider.fallback_key_envs]
         if any(chain):
-            active = active_key_env(provider)
-            if active is None:
+            pool = usable_keys(provider)
+            if not pool:
                 raise QuotaExhaustedError(
                     f"all keys of provider {provider.base_url} are retired for today "
                     f"({', '.join(e for e in chain if e)}): add a new key", key_env=None)
-            pool = [active, *provider.extra_key_envs]
         else:
             pool = [None]
-        gone = retired_keys()
-        self.envs = [e for e in pool if e is None or e not in gone] or [pool[0]]
+        self.envs: list[str | None] = list(pool)
         self.env: str | None = None
         self.sem: AdaptiveGate | None = None
 
@@ -251,7 +275,7 @@ class LiteLLMExecutor:
             return None
         from certcascade.config.secrets import get_key
 
-        return get_key(env) or self._api_key()  # missing extra key -> primary key
+        return get_key(env) or self._api_key()  # (pool only holds keys that are present)
 
     def fingerprint(self) -> str:
         rep = "|".join(f"{k}={v}" for k, v in sorted(self._reported.items()))
@@ -272,10 +296,12 @@ class LiteLLMExecutor:
             kwargs["temperature"] = self.temperature
         if self.sm.reasoning_effort is not None:
             kwargs["reasoning_effort"] = self.sm.reasoning_effort
-        self._api_key()  # fail early with a clear message if the primary key is missing
+        if not (self.provider.extra_key_envs or self.provider.fallback_key_envs):
+            self._api_key()  # fail early with a clear message if the only key is missing
         t0 = time.perf_counter()
         attempts = (1 + max(self.provider.retries, self.num_retries)
-                    + 2 * (1 + len(self.provider.fallback_key_envs)))
+                    + 2 * (1 + len(self.provider.fallback_key_envs)
+                           + len(self.provider.extra_key_envs)))
         key = None
         for attempt in range(attempts):
             try:

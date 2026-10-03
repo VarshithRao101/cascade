@@ -249,3 +249,45 @@ def test_all_keys_retired_raises_quota(monkeypatch):
         ex.run(_task())
     with pytest.raises(QuotaExhaustedError, match="retired for today"):
         ex.run(_task())
+
+
+def test_parallel_pool_skips_missing_and_survives_primary_retire(monkeypatch):
+    """D-070: all present keys run in parallel; a missing key is skipped (not silently mapped
+    to the primary); retiring the primary keeps the others going."""
+    used = []
+
+    def fn(**kw):
+        used.append(kw["api_key"])
+        if kw["api_key"] == "key-one-xxxxxxxx":
+            e = RateLimitError("You exceeded your current quota")
+            e.status_code = 429
+            raise e
+        return _resp("ok")
+
+    api_llm._PRESENT.clear()
+    ex = _ex(monkeypatch, fn, retries=3, max_concurrency=1, extra_key_envs=["K2", "K9_MISSING"])
+    monkeypatch.delenv("K9_MISSING", raising=False)
+    assert api_llm.usable_keys(ex.provider) == ["K1", "K2"]
+    for _ in range(3):
+        assert ex.run(_task()).text == "ok"
+    assert "K1" in api_llm.retired_keys()
+    assert api_llm.usable_keys(ex.provider) == ["K2"]
+    assert set(used) == {"key-one-xxxxxxxx", "key-two-xxxxxxxx"}
+
+
+def test_parallel_pool_uses_every_key_concurrently(monkeypatch):
+    seen = set()
+    lock = threading.Lock()
+
+    def fn(**kw):
+        with lock:
+            seen.add(kw["api_key"])
+        time.sleep(0.05)
+        return _resp("ok")
+
+    api_llm._PRESENT.clear()
+    ex = _ex(monkeypatch, fn, max_concurrency=1, extra_key_envs=["K2"])
+    ths = [threading.Thread(target=lambda: ex.run(_task())) for _ in range(6)]
+    [th.start() for th in ths]
+    [th.join() for th in ths]
+    assert seen == {"key-one-xxxxxxxx", "key-two-xxxxxxxx"}
