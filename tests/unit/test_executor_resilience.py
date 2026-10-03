@@ -291,3 +291,9 @@ def test_parallel_pool_uses_every_key_concurrently(monkeypatch):
     [th.start() for th in ths]
     [th.join() for th in ths]
     assert seen == {"key-one-xxxxxxxx", "key-two-xxxxxxxx"}
+
+
+def test_empty_balance_is_quota_whatever_the_status():
+    msg = "litellm.APIError: OpenAIException - Insufficient balance, remaining $0.000000"
+    for status in (None, 400, 403, 500):
+        assert api_llm.is_quota_error("APIError", msg, status)

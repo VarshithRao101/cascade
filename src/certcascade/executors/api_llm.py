@@ -210,11 +210,16 @@ _RETRYABLE = re.compile(
     r"temporar", re.IGNORECASE)
 
 
+# An empty account is never transient, whatever status/exception the gateway wraps it in
+# (motapis 2026-10-03: "APIError ... Insufficient balance, remaining $0.000000").
+_EMPTY_BALANCE = re.compile(r"insufficient balance|remaining \$0(\.0+)?\b", re.IGNORECASE)
+
+
 def is_quota_error(name: str, msg: str, status: int | None) -> bool:
     """Quota/balance exhaustion (not transient throttling). 402 always; 401/403/429 when the
     message talks about quota, balance, credit or a daily/monthly limit AND does not tell
     us to wait and retry."""
-    if status == 402:
+    if status == 402 or _EMPTY_BALANCE.search(msg):
         return True
     if _RETRYABLE.search(msg):
         return False
