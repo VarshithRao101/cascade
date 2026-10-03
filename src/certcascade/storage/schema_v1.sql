@@ -87,3 +87,8 @@ CREATE TABLE IF NOT EXISTS verifier_labels (
   item_id TEXT, executor_id TEXT, verifier_id TEXT, prompt_hash TEXT, applicable INT,
   passed INT, cost_usd REAL, tokens_in INT, tokens_out INT, latency_ms REAL, run_id TEXT,
   ts TEXT, PRIMARY KEY (item_id, executor_id, verifier_id, prompt_hash));
+
+-- N5 monitors (P6): e-process state + label-free drift counters per cell epoch.
+CREATE TABLE IF NOT EXISTS monitors (
+  cell_id TEXT, epoch INT, log_k REAL, n INT, losses INT, alarmed INT, seen INT, fails INT,
+  base_n INT, base_fails INT, updated TEXT, PRIMARY KEY (cell_id, epoch));
