@@ -67,7 +67,9 @@ Overall project novelty: **about 6.5–7/10**. That is publishable at a solid ve
 
 **Patent angle (draft for the attorney):** A method in which a processor maintains per-cell risk certificates with dependency fingerprints; detects a change event; revokes the dependent cells; reroutes queries mapped to revoked cells to a certified higher-tier executor; replays stored calibration inputs on the changed component; reuses prior correctness labels for equivalent outputs; requests labels only for non-equivalent outputs and for audit-allocated samples; and reissues certificates when an exact binomial / e-value test passes. Technical effect: fewer labeling and compute operations, with continuous reliability.
 
-**Scoop watch:** Re-check arXiv for "certificate", "recertification", "model update" + "routing" before P6 and before submission.
+**Scoop watch:** Re-check arXiv for "certificate", "recertification", "model update" + "routing" before P6 and before submission. (Not yet re-run at P6: open item Q26.)
+
+**Status 2026-10-03 (P6, mock world + synthetic events, NOT research results):** all seven mechanisms implemented. Static certificates violated ε in 3/20 (E1), 12/20 (E3) and 16/20 (E6m) windows after a change; N5 kept 0/20, 1/20, 0/20 at 1.14-1.30x cost. Carry-over needed 24-573 labels instead of 941 (97% to 39% savings, shrinking with change size). Silent swaps are caught by canary probes (83 steps); the e-process alone is slow (1,061 steps at 20% audits). Kill criterion (savings < 30% AND fail-safe cost > full recalibration) not triggered on mocks; decide on real model updates.
 
 ---
 

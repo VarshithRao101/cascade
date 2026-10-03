@@ -1,6 +1,6 @@
 # 13 — Roadmap
 
-**Current position: P5 COMPLETE on mock labels + synthetic sessions (2026-10-02). The motapis provider is connected; real label collection waits for the owner's approval code (pilot `9887b389`, full `5313727b`). P6 (N5, lead novelty) waits for "next".**
+**Current position: P6 (N5, lead novelty) COMPLETE on the mock world + synthetic change events (2026-10-03). The motapis provider is connected; real label collection waits for the owner's approval code (pilot `9887b389`, full `5313727b`). P7 (integration hardening: MCP, UI, packaging) waits for "next".**
 
 Workflow (D-022): parts → test each part → end-of-phase check → wait for "next".
 
@@ -186,3 +186,34 @@ End-of-phase check (MEASURED on MOCK labels and SYNTHETIC sessions/drift; not re
 Carry forward:
 - Real multi-turn data (CoQA, Multi-IF) + switch-matrix measurement for drift (Q22).
 - One shared artifacts dir (`runs/artifacts`) serves both the real and the mock config; give the mock world its own before real calibration (Q23).
+
+## P6 completion record (2026-10-03)
+| Part | Delivered | Tests |
+|---|---|---|
+| 6.1 | Behavioral fingerprints: 16 canaries, normalized final answers, `probe:` vs `meta:` fingerprints, history table (D-052) | 9 |
+| 6.2 | Change bus: component fingerprints (executors, verifiers, estimator, policy, template), localized like-with-like revocation over full N1 paths, superseded-cell retirement, dynamic fail-safe map F(c), `failsafe_overhead` term, `cascade check-changes [--probe]` (D-053/D-054) | 6 + 1 |
+| 6.3 | Recertification: replay + sound equivalence + carry-over, flip-set relabeling, verifier re-runs, agreement refresh, same fixed sequence, new epoch; `cascade recertify` (D-055) | 10 |
+| 6.4 | Monitoring: e-process per cell epoch, targeted/uniform audits, drift-boosted audit rate, live audits in the pipeline (ground truth or strong reference), alarm -> revoke -> fail-safe (D-056) | 6 + 1 |
+| 6.5 | Gated self-improvement: per-family exact test on held-out data, merge/rollback, change event `router_update`; `cascade propose-update` (D-057) | 2 |
+| 6.6 | Stream experiments E1, E2, E3, E4, E6, E6m: static vs N5 vs N5-full vs N5-eproc; `cascade n5-stream` | 1 |
+
+End-of-phase check (MEASURED on the MOCK world with SYNTHETIC change events; mechanism evidence, not research results):
+- `pytest`: 240 passed. `ruff` clean. Live server: 9 certified cells carrying full path deps (probe + meta fingerprints, verifier, template, policy, estimator).
+- E1 (announced mid-tier update) via `check-changes` + `recertify` on a world copy: metadata change detected, 6 dependent cells revoked; replay of 941 calibration items: 907 carried, **34 relabeled (96% label savings)**; all 3 families recertified (new epoch).
+- Stream (5,000 queries, change at 1,000, windows of 200, eps 5%; noise floor 0/5 windows before every change):
+
+| Event | static: windows > eps | N5: windows > eps | N5 cost vs static | labels N5 / full | detection |
+|---|---|---|---|---|---|
+| E1 big update | 3/20 | **0/20** | 1.30 | 325 / 941 (-65%) | immediate (announced) |
+| E2 small update | 0/20 | 0/20 | 1.07 | **24 / 941 (-97%)** | immediate |
+| E3 verifier swap | **12/20** | **1/20** | 1.14 | 297 / 941 | immediate |
+| E4 traffic drift | 2/20 | 2/20 | 1.00 | 0 | none (excess stayed 3.7% < eps) |
+| E6 silent small-tier swap | 0/20 | 0/20 | 1.03 | 426 / 941 | probe, 83 steps |
+| E6m silent mid-tier swap | **16/20** | **0/20** | 1.16 | 573 / 941 | probe, 83 steps |
+
+- **Negative / limits:** the e-process alone (no fingerprints) did not alarm on E6m within 4,000 steps at 5% audits and needed 1,061 steps at 20% audits (5/20 windows violated): behavioral probes are the main defense against silent swaps; the e-process is a slow backstop (expected O(1/(ρΔ²)) delay). Carry-over savings shrink with change size (97% small, 65% large). The gate (E5) rejected both aggressive proposals and even the unchanged policy for code/factual on validation alone: valid but underpowered with small held-out sets. E4 drift never crossed eps here, so drift detection is not yet demonstrated.
+
+Carry forward:
+- Real-provider replay and probes need dry-run estimates + approval (probes: 16 calls per executor).
+- `n5.fingerprint=false` exists only in the stream harness (N5-eproc); wire it into `check-changes` for the real-data ablation.
+- Theorem A write-up (P9), including the undetected-window term measured here (probe interval / e-process delay).

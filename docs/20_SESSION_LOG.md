@@ -151,3 +151,19 @@ P2 starts on "next".
 - Gates never fired on mocks; pre-filter severity floor hits 0.7% of benchmark items.
 
 **Next:** owner approval for real labels (Q19); P6 (N5 self-healing certificates, the lead novelty) on "next".
+
+## Session 1 (continued) — 2026-10-02/03 — Phase P6 (N5)
+
+**Owner:** "till now hows going rate out of 10" (answered ~6.5/10: strong engineering, no real-data evidence yet, N5 not built), then "next", then "Try again" after an interruption (work resumed; the autosync watcher had stopped with the app restart and was restarted).
+
+**Built:** P6 parts 6.1-6.6 (see the [13](13_ROADMAP.md) P6 record). 240 tests passing.
+
+**Decisions:** D-052 … D-057.
+
+**Key findings (mock + synthetic events):**
+- N5 removes the post-change violations that static certificates suffer (E1, E3, E6m) at 1.14-1.30x cost after the change.
+- Carry-over savings: 97% for a small update, 65% for a large one, 39% for a large silent swap.
+- Canary probes are what catch silent swaps; the e-process alone is slow (honest negative for the "e-process as primary detector" story).
+- Bugs found by the phase checks: stale cells of superseded calibrations; cells depending only on probe fingerprints ignored announced metadata changes; the stream harness gave methods different streams (fixed).
+
+**Next:** owner approval for real labels (Q19); P7 (integration hardening: MCP server, UI screens, packaging) on "next".

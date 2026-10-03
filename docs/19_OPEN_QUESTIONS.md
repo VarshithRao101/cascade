@@ -45,3 +45,10 @@ When answered, write the answer here with the date and add a decision in [15](15
 | Q22 | Multi-turn data for N2: pull CoQA + Multi-IF and measure the switch matrix (drift per executor pair) on real models (paid; needs its own dry run) | After the single-turn label matrix | OPEN |
 | Q23 | Separate `artifacts_dir` for the mock world (`runs/mockcheck/artifacts`) so real calibration never mixes with mock artifacts | Yes, before the first real `cascade calibrate` | OPEN |
 | Q24 | Value of latency for the break-even gate (`policy.latency_value_per_s`, $ per second of delay) | 0 until the owner sets it | OPEN |
+
+## Added in P6 (2026-10-03)
+| # | Question | Proposal | Status |
+|---|---|---|---|
+| Q25 | Probe schedule and budget on motapis (16 canaries x 4 executors per probe; how often?) | Hourly while serving, plus before every calibration; dry-run estimate first | OPEN |
+| Q26 | Scoop re-check (arXiv: certificate / recertification / model update + routing) before submission | Run now-ish and again before submission; update docs/04 | OPEN |
+| Q27 | A real model-update event for E1/E6: two versions of the same model on the aggregator (or a local Q4 vs Q8 pair on the lab GPU, E2) | Pick after the label matrix exists | OPEN |
