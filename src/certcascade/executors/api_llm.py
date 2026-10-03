@@ -93,8 +93,20 @@ def provider_semaphore(provider: ProviderConfig, key_env: str | None = None) -> 
 
 _RR = {"i": 0}
 KEY_STATE_FILE = Path(os.environ.get("CASCADE_KEY_STATE", "runs/key_state.json"))
-STUCK_THROTTLES = 12
-MAX_WAIT_FOR_KEY_S = 2 * 3600  # consecutive throttles at one parallel call -> key retired
+STUCK_THROTTLES = 12  # consecutive throttles at one parallel call -> key rests
+# How long a call may wait for a resting key. 0 for interactive serving (fail over fast);
+# long batch jobs (labels) raise it so they pause instead of stopping (set_key_wait).
+MAX_WAIT_FOR_KEY_S = 0.0
+
+
+def set_key_wait(seconds: float) -> None:
+    global MAX_WAIT_FOR_KEY_S
+    MAX_WAIT_FOR_KEY_S = seconds
+
+
+def _key_may_return(provider: ProviderConfig) -> bool:
+    back = next_key_return(provider)
+    return back is not None and back - time.time() <= MAX_WAIT_FOR_KEY_S
 
 
 def _today() -> str:
@@ -359,7 +371,7 @@ class LiteLLMExecutor:
                         else QUOTA_COOLDOWN_S
                     retire_key(env, f"quota/balance ({name} {status}): {msg[:200]}", rest)
                     if active_key_env(self.provider) is not None or \
-                            next_key_return(self.provider) is not None:
+                            _key_may_return(self.provider):
                         continue  # next key (or wait for a resting one), no backoff needed
                     raise QuotaExhaustedError(
                         f"{self.id}: key {env} refused for quota/balance and no fallback key "
@@ -371,7 +383,7 @@ class LiteLLMExecutor:
                         retire_key(env, f"kept refusing at 1 parallel call: {msg[:160]}",
                                    STUCK_COOLDOWN_S)
                         if active_key_env(self.provider) is not None or \
-                                next_key_return(self.provider) is not None:
+                                _key_may_return(self.provider):
                             continue
                         raise QuotaExhaustedError(
                             f"{self.id}: key {env} stopped accepting requests and no "

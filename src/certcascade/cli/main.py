@@ -98,6 +98,9 @@ def labels(
 ) -> None:
     """Collect graded answers of every executor (the label matrix). Paid plans need --approve."""
     from certcascade.evalkit.datasets import load_split
+    from certcascade.executors.api_llm import set_key_wait
+
+    set_key_wait(2 * 3600)  # batch job: pause while every key rests, instead of stopping
     from certcascade.evalkit.estimate import ApprovalRequired
     from certcascade.evalkit.labels import collect_labels, plan_for
     from certcascade.runtime import build_runtime

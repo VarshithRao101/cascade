@@ -323,5 +323,6 @@ def test_all_keys_resting_waits_instead_of_stopping(monkeypatch):
     monkeypatch.setattr(api_llm.time, "sleep", lambda s: clock.__setitem__("t", clock["t"] + s))
     api_llm._PRESENT.clear()
     ex = _ex(monkeypatch, lambda **kw: _resp("back"), retries=1)
+    monkeypatch.setattr(api_llm, "MAX_WAIT_FOR_KEY_S", 3600)
     api_llm.retire_key("K1", "limit reached", 120)
     assert ex.run(_task()).text == "back" and clock["t"] >= 1120
