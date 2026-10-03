@@ -59,7 +59,6 @@ def test_models_config_get_and_validated_put(world):
 
 def test_keys_are_write_only(world, monkeypatch):
     rt, c, _ = world
-    stored = {}
     monkeypatch.setattr(secrets, "_keyring", lambda: None)  # force the .env path in tmp
     r = c.post("/cascade/v1/keys", json={"name": "CASCADE_TEST_KEY", "value": "x" * 12 + "123"})
     assert r.status_code == 200 and r.json() == {"stored": "env-file", "name": "CASCADE_TEST_KEY"}
@@ -69,7 +68,6 @@ def test_keys_are_write_only(world, monkeypatch):
     assert c.post("/cascade/v1/keys", json={"name": "OTHER_KEY", "value": "y" * 12}
                   ).status_code == 422
     secrets.delete_key("CASCADE_TEST_KEY")
-    _ = stored
 
 
 def test_settings_has_mcp_snippet(world):

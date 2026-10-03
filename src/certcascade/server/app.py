@@ -49,6 +49,11 @@ class ChatRequest(BaseModel):
     metadata: dict | None = None  # eval-only hooks (e.g. mock gold answers)
 
 
+class KeyBody(BaseModel):
+    name: str
+    value: str = Field(min_length=8, max_length=4096)
+
+
 def create_app(rt: Runtime) -> FastAPI:
     app = FastAPI(title="CASCADE", version=__version__)
     token = os.environ.get("CASCADE_LOCAL_TOKEN")
@@ -204,10 +209,6 @@ def create_app(rt: Runtime) -> FastAPI:
             + yaml.safe_dump(models.model_dump(exclude_none=True), sort_keys=False),
             encoding="utf-8")
         return {"saved": True, "restart_required": True}
-
-    class KeyBody(BaseModel):
-        name: str
-        value: str = Field(min_length=8, max_length=4096)
 
     @app.post("/cascade/v1/keys", dependencies=[Depends(auth)])
     def put_key(body: KeyBody) -> dict:
