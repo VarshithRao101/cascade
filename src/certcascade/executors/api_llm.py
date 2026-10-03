@@ -8,10 +8,15 @@ system_fingerprint); behavioral canary probes for N5 arrive in P6.
 
 from __future__ import annotations
 
+import datetime
+import json
+import os
 import random
 import re
+import sys
 import threading
 import time
+from pathlib import Path
 from typing import Any
 
 from certcascade.config.schema import ProviderConfig, SubModelConfig
@@ -35,6 +40,7 @@ class AdaptiveGate:
         self.limit = max_limit
         self.active = 0
         self.ok_streak = 0
+        self.stuck = 0  # consecutive throttles while already at one parallel call
         self.cond = threading.Condition()
 
     def try_acquire(self) -> bool:
@@ -57,11 +63,13 @@ class AdaptiveGate:
 
     def throttled(self) -> None:
         with self.cond:
+            self.stuck = self.stuck + 1 if self.limit == 1 else 0
             self.limit = max(1, self.limit // 2)
             self.ok_streak = 0
 
     def succeeded(self) -> None:
         with self.cond:
+            self.stuck = 0
             self.ok_streak += 1
             if self.ok_streak >= self.GROW_AFTER and self.limit < self.max_limit:
                 self.limit += 1
@@ -84,6 +92,48 @@ def provider_semaphore(provider: ProviderConfig, key_env: str | None = None) -> 
 
 
 _RR = {"i": 0}
+KEY_STATE_FILE = Path(os.environ.get("CASCADE_KEY_STATE", "runs/key_state.json"))
+STUCK_THROTTLES = 12  # consecutive throttles at one parallel call -> key retired
+
+
+def _today() -> str:
+    return datetime.date.today().isoformat()
+
+
+def retired_keys() -> dict[str, dict]:
+    """Keys retired today (names -> reason). Values are never stored, only names."""
+    try:
+        data = json.loads(KEY_STATE_FILE.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return {k: v for k, v in data.items() if v.get("date") == _today()}
+
+
+def retire_key(env: str | None, reason: str) -> None:
+    if not env:
+        return
+    with _SEM_LOCK:
+        data = retired_keys()
+        data[env] = {"date": _today(), "reason": reason[:300]}
+        try:
+            KEY_STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
+            KEY_STATE_FILE.write_text(json.dumps(data, indent=2), encoding="utf-8")
+        except OSError:
+            pass
+    print(f"[cascade] key {env} retired for today: {reason[:160]}", file=sys.stderr,
+          flush=True)
+
+
+def active_key_env(provider: ProviderConfig) -> str | None:
+    """The first non-retired key of [api_key_env, *fallback_key_envs]; None if all are."""
+    chain = [e for e in [provider.api_key_env, *provider.fallback_key_envs] if e]
+    if not chain:
+        return None
+    gone = retired_keys()
+    for env in chain:
+        if env not in gone:
+            return env
+    return None
 
 
 class KeySlot:
@@ -92,7 +142,18 @@ class KeySlot:
 
     def __init__(self, provider: ProviderConfig) -> None:
         self.provider = provider
-        self.envs = [e for e in [provider.api_key_env, *provider.extra_key_envs] if e] or [None]
+        chain = [provider.api_key_env, *provider.fallback_key_envs]
+        if any(chain):
+            active = active_key_env(provider)
+            if active is None:
+                raise QuotaExhaustedError(
+                    f"all keys of provider {provider.base_url} are retired for today "
+                    f"({', '.join(e for e in chain if e)}): add a new key", key_env=None)
+            pool = [active, *provider.extra_key_envs]
+        else:
+            pool = [None]
+        gone = retired_keys()
+        self.envs = [e for e in pool if e is None or e not in gone] or [pool[0]]
         self.env: str | None = None
         self.sem: AdaptiveGate | None = None
 
@@ -213,7 +274,8 @@ class LiteLLMExecutor:
             kwargs["reasoning_effort"] = self.sm.reasoning_effort
         self._api_key()  # fail early with a clear message if the primary key is missing
         t0 = time.perf_counter()
-        attempts = 1 + max(self.provider.retries, self.num_retries)
+        attempts = (1 + max(self.provider.retries, self.num_retries)
+                    + 2 * (1 + len(self.provider.fallback_key_envs)))
         key = None
         for attempt in range(attempts):
             try:
@@ -224,20 +286,32 @@ class LiteLLMExecutor:
                     resp = litellm.completion(**kwargs)
                     slot.sem.succeeded()
                 break
+            except QuotaExhaustedError:
+                raise  # every key is retired: nothing left to try
             except Exception as e:  # provider errors -> retry if transient, else upstream
                 name = type(e).__name__
                 msg = str(e)
                 if key:
                     msg = msg.replace(key, "***")
                 status = getattr(e, "status_code", None)
+                env = slot.env if "slot" in locals() else self.provider.api_key_env
                 if is_quota_error(name, msg, status):
-                    env = slot.env if "slot" in locals() else self.provider.api_key_env
+                    retire_key(env, f"quota/balance ({name} {status}): {msg[:200]}")
+                    if active_key_env(self.provider) is not None:
+                        continue  # next key in the chain, no backoff needed
                     raise QuotaExhaustedError(
-                        f"{self.id}: key {env} refused for quota/balance ({name} "
-                        f"{status}): {msg[:240]}", key_env=env) from None
+                        f"{self.id}: key {env} refused for quota/balance and no fallback key "
+                        f"is left ({name} {status}): {msg[:200]}", key_env=env) from None
                 if "slot" in locals() and slot.sem is not None and \
                         is_throttle(name, msg, status):
                     slot.sem.throttled()  # fewer parallel calls on this key from now on
+                    if slot.sem.stuck >= STUCK_THROTTLES:
+                        retire_key(env, f"kept refusing at 1 parallel call: {msg[:160]}")
+                        if active_key_env(self.provider) is not None:
+                            continue
+                        raise QuotaExhaustedError(
+                            f"{self.id}: key {env} stopped accepting requests and no "
+                            f"fallback key is left: {msg[:200]}", key_env=env) from None
                 if attempt + 1 < attempts and any(t in name for t in TRANSIENT):
                     wait = _retry_after(e) or self.provider.backoff_s * (2 ** attempt)
                     time.sleep(min(120.0, wait) * (0.75 + 0.5 * random.random()))

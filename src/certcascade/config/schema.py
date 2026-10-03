@@ -40,6 +40,9 @@ class ProviderConfig(_Strict):
     # Extra keys of the same account/provider (names only). Calls go to whichever key has a
     # free slot; each key has its own `max_concurrency` gate (D-066).
     extra_key_envs: list[str] = Field(default_factory=list)
+    # Keys used IN ORDER after the current one is retired (quota used up, or it keeps
+    # refusing even at one call at a time). Retired keys are remembered for the day (D-069).
+    fallback_key_envs: list[str] = Field(default_factory=list)
     max_concurrency: int = Field(4, ge=1, le=256)
     retries: int = Field(5, ge=0, le=20)  # on 429 / 5xx / connection errors
     backoff_s: float = Field(4.0, ge=0.0)  # base of exponential backoff (+ jitter)

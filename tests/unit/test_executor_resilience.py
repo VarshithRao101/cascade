@@ -33,6 +33,10 @@ def _ex(monkeypatch, fn, **prov):
     import litellm
 
     monkeypatch.setattr(litellm, "completion", fn)
+    import tempfile
+
+    monkeypatch.setattr(api_llm, "KEY_STATE_FILE",
+                        __import__("pathlib").Path(tempfile.mkdtemp()) / "key_state.json")
     monkeypatch.setenv("K1", "key-one-xxxxxxxx")
     monkeypatch.setenv("K2", "key-two-xxxxxxxx")
     api_llm._SEMAPHORES.clear()
@@ -197,3 +201,51 @@ def test_throttle_shrinks_the_key_gate(monkeypatch):
     assert ex.run(_task()).text == "fine"
     gate = api_llm.provider_semaphore(ex.provider)
     assert gate.limit == 2  # 8 -> 4 -> 2 after two throttles
+
+
+def test_key_chain_switches_on_quota_and_remembers(monkeypatch):
+    used = []
+
+    def fn(**kw):
+        used.append(kw["api_key"])
+        if kw["api_key"] == "key-one-xxxxxxxx":
+            e = RateLimitError("You exceeded your current quota")
+            e.status_code = 429
+            raise e
+        return _resp("from key two")
+
+    ex = _ex(monkeypatch, fn, retries=3, fallback_key_envs=["K2"])
+    assert ex.run(_task()).text == "from key two"
+    assert used == ["key-one-xxxxxxxx", "key-two-xxxxxxxx"]
+    assert "K1" in api_llm.retired_keys()
+    ex.run(_task())  # retired key is not tried again
+    assert used[-1] == "key-two-xxxxxxxx" and used.count("key-one-xxxxxxxx") == 1
+
+
+def test_key_chain_switches_when_key_keeps_refusing(monkeypatch):
+    def fn(**kw):
+        if kw["api_key"] == "key-one-xxxxxxxx":
+            e = RateLimitError("Too many requests at once. Wait a few seconds and retry.")
+            e.status_code = 429
+            raise e
+        return _resp("k2")
+
+    monkeypatch.setattr(api_llm, "STUCK_THROTTLES", 2)
+    monkeypatch.setattr(api_llm.time, "sleep", lambda s: None)
+    ex = _ex(monkeypatch, fn, retries=10, max_concurrency=1, fallback_key_envs=["K2"])
+    assert ex.run(_task()).text == "k2" and "K1" in api_llm.retired_keys()
+
+
+def test_all_keys_retired_raises_quota(monkeypatch):
+    from certcascade.core.errors import QuotaExhaustedError
+
+    def fn(**kw):
+        e = RateLimitError("insufficient balance")
+        e.status_code = 402
+        raise e
+
+    ex = _ex(monkeypatch, fn, retries=3, fallback_key_envs=["K2"])
+    with pytest.raises(QuotaExhaustedError):
+        ex.run(_task())
+    with pytest.raises(QuotaExhaustedError, match="retired for today"):
+        ex.run(_task())
