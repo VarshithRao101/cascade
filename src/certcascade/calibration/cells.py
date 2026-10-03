@@ -57,8 +57,9 @@ def build_cells(policy: CalibratedPolicy, cal: Sequence[CalPoint],
             for j in _path(fam, i):
                 e = tp.executors[j]
                 deps[e] = fingerprints.get(e, "?")
-                if f"{e}@meta" in fingerprints:
-                    deps[f"{e}@meta"] = fingerprints[f"{e}@meta"]
+                for suffix in ("@meta", "@probe"):
+                    if f"{e}{suffix}" in fingerprints:
+                        deps[f"{e}{suffix}"] = fingerprints[f"{e}{suffix}"]
                 v = fam.verifier_for(j)
                 if v:
                     deps[f"verifier:{v}"] = fingerprints.get(f"verifier:{v}", v)

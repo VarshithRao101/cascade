@@ -88,6 +88,11 @@ CREATE TABLE IF NOT EXISTS verifier_labels (
   passed INT, cost_usd REAL, tokens_in INT, tokens_out INT, latency_ms REAL, run_id TEXT,
   ts TEXT, PRIMARY KEY (item_id, executor_id, verifier_id, prompt_hash));
 
+-- N5 behavioral baselines (D-077): normalized canary answers of every probe run, grouped
+-- by the baseline they belong to (a detected change starts a new baseline).
+CREATE TABLE IF NOT EXISTS probe_runs (
+  component TEXT, ts TEXT, probe_set TEXT, baseline_id TEXT, answers TEXT);
+
 -- N5 monitors (P6): e-process state + label-free drift counters per cell epoch.
 CREATE TABLE IF NOT EXISTS monitors (
   cell_id TEXT, epoch INT, log_k REAL, n INT, losses INT, alarmed INT, seen INT, fails INT,

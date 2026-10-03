@@ -1,8 +1,11 @@
 """N5 change detection, part 2: the change bus (docs/03 N5 mechanisms 2-4, docs/08 §7).
 
 Components and their fingerprints (cell deps use the same keys):
-  <executor id>        "probe:…" (canary behavior) or, if never probed, "meta:…"
+  <executor id>        "meta:…" identity (reported model name)
   <executor id>@meta   "meta:…" provider metadata (free check for announced changes)
+  <executor id>@probe  "probe:<baseline id>" behavioral baseline (D-077); a probe whose
+                       answers are improbable under the baseline starts a new baseline id,
+                       which revokes the cells that recorded the old one
   verifier:<id>        hash of the verifier's configuration
   estimator, policy    versions of the calibrated artifacts
   template             prompt-template hash
@@ -15,7 +18,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
-from certcascade.certificate.fingerprint import FingerprintStore, metadata_fp, probe
+from certcascade.certificate.fingerprint import (
+    BASELINE_RUNS,
+    PROBE_ALPHA,
+    FingerprintStore,
+    behavior_pvalue,
+    metadata_fp,
+    probe,
+)
 from certcascade.certificate.registry import SqliteCellRegistry
 from certcascade.core.ids import sha
 
@@ -36,15 +46,13 @@ def component_fingerprints(pipeline, use_probes: bool = False,
     for eid, ex in pipeline.executors.items():
         meta = metadata_fp(ex)
         fps[f"{eid}@meta"] = meta  # announced changes: always checked, free
+        fps[eid] = meta
         if store is not None:
             store.record(eid, meta, "meta")
-        if use_probes:
-            fp, _, _ = probe(ex)
-            if store is not None:
-                store.record(eid, fp, "probe")
-        else:
-            fp = meta
-        fps[eid] = fp  # behavior (probe) when probed, else metadata
+            if use_probes:
+                fps[f"{eid}@probe"] = probe_against_baseline(store, eid, ex)
+            elif store.current_baseline(eid):
+                fps[f"{eid}@probe"] = store.current_baseline(eid)
     for v in pipeline.cfg.verifiers.verifiers:
         fps[f"verifier:{v.id}"] = sha(v.model_dump_json(), 16)
     d = pipeline._d_components()
@@ -53,6 +61,36 @@ def component_fingerprints(pipeline, use_probes: bool = False,
         fps["policy"] = d[1].version
     fps["template"] = TEMPLATE_HASH
     return fps
+
+
+def new_baseline(store: FingerprintStore, eid: str, ex, runs: int = BASELINE_RUNS) -> str:
+    """Probe `runs` times and store them as a fresh behavioral baseline; returns its id."""
+    answers = [probe(ex) for _ in range(runs)]
+    bid = "probe:" + sha(eid + "|".join(a[0] for a in answers) + str(len(store.db.query(
+        "SELECT 1 FROM probe_runs WHERE component=?", (eid,)))), 16)
+    for fp, ans, _ in answers:
+        store.record(eid, fp, "probe")  # exact hash kept for the audit trail
+        store.record_run(eid, bid, ans)
+    return bid
+
+
+def probe_against_baseline(store: FingerprintStore, eid: str, ex) -> str:
+    """Behavioral check of one executor (D-077). No baseline yet -> start one (no change).
+    Otherwise one probe is tested against the baseline: improbable (p <= PROBE_ALPHA) ->
+    a new baseline starts from this probe (the changed id revokes dependent cells); else the
+    probe joins the baseline (self-tightening)."""
+    bid = store.current_baseline(eid)
+    if bid is None:
+        return new_baseline(store, eid, ex)
+    fp, ans, _ = probe(ex)
+    store.record(eid, fp, "probe")
+    p, flips, n = behavior_pvalue(store.baseline_runs(eid, bid), ans)
+    if p <= PROBE_ALPHA:
+        nbid = "probe:" + sha(f"{eid}|{bid}|{fp}|changed", 16)
+        store.record_run(eid, nbid, ans)
+        return nbid
+    store.record_run(eid, bid, ans)
+    return bid
 
 
 def _kind(component: str) -> str:
@@ -65,6 +103,11 @@ def _kind(component: str) -> str:
 
 def check_changes(registry: SqliteCellRegistry, current: dict[str, str]) -> ChangeReport:
     rep = ChangeReport(checked=dict(current))
+    # Behavioral baselines adopted after calibration: cells that depend on the executor but
+    # never recorded a baseline take the current one (adoption is not a change).
+    for comp, fp in current.items():
+        if comp.endswith("@probe"):
+            registry.adopt_dep(comp.removesuffix("@probe"), comp, fp)
     recorded: dict[str, set[str]] = {}
     for cell in registry.list_cells():
         if cell.state == "REVOKED":

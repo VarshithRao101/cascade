@@ -85,6 +85,20 @@ class SqliteCellRegistry:
              json.dumps({"reason": reason}), len(revoked)))
         return revoked
 
+    def adopt_dep(self, base: str, key: str, value: str) -> int:
+        """Add dependency `key`=`value` to every live cell that depends on `base` but has no
+        `key` yet (e.g. a behavioral baseline taken after calibration). Returns the count."""
+        n = 0
+        for s in self.list_cells():
+            if s.state == "REVOKED" or base not in s.deps or key in s.deps:
+                continue
+            deps = dict(s.deps)
+            deps[key] = value
+            self.db.execute("UPDATE cert_cells SET deps=? WHERE cell_id=?",
+                            (json.dumps(deps, sort_keys=True), s.key.cell_id))
+            n += 1
+        return n
+
     def revoke_cell(self, cell_id: str, reason: str, kind: str = "eprocess") -> bool:
         """Revoke one cell (e.g. an e-process alarm on its audited error)."""
         rows = self.db.query("SELECT * FROM cert_cells WHERE cell_id=?", (cell_id,))

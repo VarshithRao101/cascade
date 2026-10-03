@@ -4,12 +4,16 @@ Two kinds of executor fingerprint:
   metadata    what the provider reports (model name; not the volatile system_fingerprint,
               D-075); free, but blind to
               a silent substitution behind the same name
-  behavioral  hash of the NORMALIZED final answers to a fixed canary set at temperature 0;
-              catches silent substitutions that change answers. Costs one small batch of
-              calls per probe (paid on real providers -> `cascade probe --dry-run` first).
+  behavioral  NORMALIZED final answers to a fixed canary set; catches silent substitutions
+              that change answers. Costs one small batch of calls per probe (paid on real
+              providers -> `cascade check-changes --probe --dry-run` first).
 Canary answers are normalized to the final answer (number / option letter / first line), so
-harmless wording changes do not count as a change. Residual nondeterminism can still cause a
-spurious change; that only triggers a (costly) recertification, never a wrong certificate.
+harmless wording changes do not count as a change. Real models are not deterministic
+(measured 2026-10-03: 3 of 4 API models changed some canary answers between two probes
+minutes apart), so behavior is compared STATISTICALLY against a baseline of repeated probes
+(D-077, `behavior_pvalue`): each canary gets a flip rate estimated from the baseline, and a
+change is declared only if the number of flipped answers is improbable under those rates.
+Truncated or empty answers are MISSING and never count as a flip.
 Other components are fingerprinted from their configuration (verifiers, estimator, policy,
 prompt template, prices).
 """
@@ -66,6 +70,12 @@ CANARIES: tuple[Canary, ...] = (
 )
 PROBE_SET_HASH = sha(json.dumps([c.prompt for c in CANARIES]), 12)
 PROBE_SYSTEM = "Answer with only the final answer."
+# Reasoning models spend hidden tokens before answering: 64 tokens truncated t1b/t2a/t3a and
+# produced half answers that looked like behavior changes (2026-10-03).
+PROBE_MAX_TOKENS = 1024
+MISSING = "<missing>"  # truncated / empty answer: excluded from comparisons
+PROBE_ALPHA = 0.01  # false-alarm level of one behavioral comparison
+BASELINE_RUNS = 2  # probes taken to start a baseline
 
 
 def normalize(kind: str, text: str) -> str:
@@ -92,13 +102,47 @@ def probe(executor: Executor, canaries: tuple[Canary, ...] = CANARIES
     answers, results = [], []
     for i, c in enumerate(canaries):
         res = executor.run(ExecTask(
-            query_id=f"canary-{PROBE_SET_HASH}-{i}", max_tokens=64,
+            query_id=f"canary-{PROBE_SET_HASH}-{i}", max_tokens=PROBE_MAX_TOKENS,
             messages=[Message(role="system", content=PROBE_SYSTEM),
                       Message(role="user", content=c.prompt)],
             meta={"answer": c.answer, "difficulty": c.difficulty}))
-        answers.append(normalize(c.kind, res.text))
+        ans = normalize(c.kind, res.text)
+        if not ans or res.finish_reason == "length":
+            ans = MISSING
+        answers.append(ans)
         results.append(res)
     return "probe:" + sha("|".join(answers), 16), answers, results
+
+
+def behavior_pvalue(history: list[list[str]], new: list[str]) -> tuple[float, int, int]:
+    """(p-value, flips, compared) of "the executor still behaves like its baseline".
+
+    For canary i the baseline answer is the most frequent non-missing answer in `history`;
+    its flip probability is the Jeffreys posterior mean (d_i + 1/2) / (n_i + 1), where d_i of
+    the n_i baseline answers differ from that answer. Under "no change" the number of flipped
+    canaries in `new` is Poisson-binomial with these probabilities; the p-value is its upper
+    tail at the observed count. Missing answers (new or historical) are skipped. Every probe
+    that passes is appended to the baseline, so flip rates sharpen and power grows."""
+    probs: list[float] = []
+    flips = 0
+    for i, a in enumerate(new):
+        if a == MISSING:
+            continue
+        seen = [h[i] for h in history if i < len(h) and h[i] != MISSING]
+        if not seen:
+            continue
+        mode = max(set(seen), key=lambda x: (seen.count(x), x))
+        d = sum(1 for x in seen if x != mode)
+        probs.append((d + 0.5) / (len(seen) + 1))
+        flips += a != mode
+    dist = [1.0]  # Poisson-binomial distribution of the flip count
+    for p in probs:
+        nxt = [0.0] * (len(dist) + 1)
+        for k, v in enumerate(dist):
+            nxt[k] += v * (1 - p)
+            nxt[k + 1] += v * p
+        dist = nxt
+    return min(1.0, sum(dist[flips:])), flips, len(probs)
 
 
 def metadata_fp(executor: Executor) -> str:
@@ -115,6 +159,23 @@ class FingerprintStore:
                probe_set: str | None = None) -> None:
         self.db.execute("INSERT INTO fingerprints VALUES (?,?,?,?,?)",
                         (component, now_iso(), fp, method, probe_set))
+
+    # ---- behavioral baselines (D-077)
+    def current_baseline(self, component: str) -> str | None:
+        rows = self.db.query("SELECT baseline_id FROM probe_runs WHERE component=? AND "
+                             "probe_set=? ORDER BY rowid DESC LIMIT 1",
+                             (component, PROBE_SET_HASH))
+        return rows[0][0] if rows else None
+
+    def baseline_runs(self, component: str, baseline_id: str) -> list[list[str]]:
+        rows = self.db.query("SELECT answers FROM probe_runs WHERE component=? AND "
+                             "baseline_id=? ORDER BY rowid", (component, baseline_id))
+        return [json.loads(r[0]) for r in rows]
+
+    def record_run(self, component: str, baseline_id: str, answers: list[str]) -> None:
+        self.db.execute("INSERT INTO probe_runs VALUES (?,?,?,?,?)",
+                        (component, now_iso(), PROBE_SET_HASH, baseline_id,
+                         json.dumps(answers)))
 
     def latest(self, component: str, method: str | None = None) -> str | None:
         q = "SELECT fp FROM fingerprints WHERE component=?"
