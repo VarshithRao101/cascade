@@ -3,7 +3,20 @@ import { useEffect, useRef, useState } from 'react'
 import { CertBadge, CostChip, TierChip } from './components/Badges'
 import { RouteRail } from './components/RouteRail'
 import { ScoreDial } from './components/ScoreDial'
-import { chat, health, models, trace, type ChatMsg, type ChatResult, type Health, type TraceEvent } from './lib/api'
+import { chat, health, models, modelsConfig, trace, type ChatMsg, type ChatResult, type Health, type TraceEvent } from './lib/api'
+import { Certificates } from './views/Certificates'
+import { Ledger } from './views/Ledger'
+import { Models } from './views/Models'
+import { Settings } from './views/Settings'
+
+type View = 'chat' | 'certificates' | 'ledger' | 'models' | 'settings'
+const VIEWS: { id: View; label: string }[] = [
+  { id: 'chat', label: 'Chat' },
+  { id: 'certificates', label: 'Certificates' },
+  { id: 'ledger', label: 'Ledger' },
+  { id: 'models', label: 'Models & Tiers' },
+  { id: 'settings', label: 'Settings' },
+]
 
 function lengthOf(events?: TraceEvent[]): string | null {
   const e = events?.find((x) => x.type === 'concise.final')
@@ -89,11 +102,17 @@ export default function App() {
   // One CASCADE session per conversation (N2 session routing); renewed by "New session".
   const [sessionId, setSessionId] = useState(() => 'ui-' + Math.random().toString(36).slice(2, 10))
   const endRef = useRef<HTMLDivElement>(null)
+  const [view, setView] = useState<View>('chat')
+  const [missingKeys, setMissingKeys] = useState<string[]>([])
 
   useEffect(() => {
     health().then(setSrv).catch((e) => setSrvErr(String(e)))
     models().then(setProfiles).catch(() => undefined)
-  }, [])
+    // Onboarding: a real provider without a key -> prompt to add it (never shown back).
+    modelsConfig()
+      .then((c) => setMissingKeys(Object.entries(c.keys).filter(([, v]) => v === 'missing').map(([k]) => k)))
+      .catch(() => undefined)
+  }, [view])
   useEffect(() => {
     // Braces matter: scrollIntoView may return a Promise, and an effect must not return one.
     endRef.current?.scrollIntoView({ behavior: 'smooth' })
@@ -135,10 +154,25 @@ export default function App() {
             setTurns([])
             setSelected(null)
             setSessionId('ui-' + Math.random().toString(36).slice(2, 10))
+            setView('chat')
           }}
         >
           + New session
         </button>
+        <nav aria-label="Screens" className="flex flex-col gap-1">
+          {VIEWS.map((v) => (
+            <button
+              key={v.id}
+              onClick={() => setView(v.id)}
+              aria-current={view === v.id ? 'page' : undefined}
+              className={`rounded-[8px] px-3 py-1.5 text-left text-[13px] transition ${
+                view === v.id ? 'bg-[var(--color-surface-2)] text-[var(--color-gold)]' : 'text-[var(--color-dim)] hover:text-[var(--color-text)]'
+              }`}
+            >
+              {v.label}
+            </button>
+          ))}
+        </nav>
         <div className="mt-auto space-y-1 text-[11px] text-[var(--color-dim)]">
           <div>
             Server:{' '}
@@ -148,11 +182,28 @@ export default function App() {
         </div>
       </aside>
 
+      {view !== 'chat' && (
+        <div className="flex min-h-0 flex-col md:col-span-2">
+          <MobileNav view={view} setView={setView} />
+          {view === 'certificates' && <Certificates />}
+          {view === 'ledger' && <Ledger />}
+          {view === 'models' && <Models />}
+          {view === 'settings' && <Settings />}
+        </div>
+      )}
+      {view === 'chat' && (
+      <>
       {/* Chat */}
       <main className="flex min-h-0 flex-col">
-        <header className="flex items-center justify-between gap-3 border-b border-[var(--color-line)] px-4 py-3 lg:hidden">
-          <Logo />
-        </header>
+        <MobileNav view={view} setView={setView} />
+        {missingKeys.length > 0 && (
+          <button
+            onClick={() => setView('models')}
+            className="border-b border-[var(--color-gold-deep)] bg-[#1a160a] px-4 py-1.5 text-center text-[12px] text-[var(--color-gold)]"
+          >
+            Add your API key ({missingKeys.join(', ')}) to use real models →
+          </button>
+        )}
         {mockMode && (
           <div className="border-b border-[var(--color-gold-deep)] bg-[#1a160a] px-4 py-1.5 text-center text-[12px] text-[var(--color-warn)]">
             Mock mode: answers come from offline mock models (no API key configured yet).
@@ -297,6 +348,29 @@ export default function App() {
           </motion.div>
         )}
       </aside>
+      </>
+      )}
     </div>
+  )
+}
+
+// Small screens: logo + horizontally scrollable screen tabs (the sidebar is desktop-only).
+function MobileNav({ view, setView }: { view: View; setView: (v: View) => void }) {
+  return (
+    <header className="border-b border-[var(--color-line)] px-4 py-2.5 lg:hidden">
+      <Logo />
+      <nav aria-label="Screens" className="mt-2 flex gap-1 overflow-x-auto">
+        {VIEWS.map((v) => (
+          <button
+            key={v.id}
+            onClick={() => setView(v.id)}
+            aria-current={view === v.id ? 'page' : undefined}
+            className={`shrink-0 rounded-full px-3 py-1 text-[12px] ${view === v.id ? 'bg-[var(--color-surface-2)] text-[var(--color-gold)]' : 'text-[var(--color-dim)]'}`}
+          >
+            {v.label}
+          </button>
+        ))}
+      </nav>
+    </header>
   )
 }
