@@ -63,9 +63,9 @@ def equivalent(item: Item, old: str, new: str) -> bool:
         from certcascade.evalkit.grading import _POOL, MATH_TIMEOUT_S
 
         def work() -> bool:
-            from math_verify import parse
+            from certcascade.evalkit.grading import parse_answer
 
-            pa, pb = parse(old, parsing_timeout=None), parse(new, parsing_timeout=None)
+            pa, pb = parse_answer(old), parse_answer(new)
             return bool(pa) and str(pa) == str(pb)
 
         try:

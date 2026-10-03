@@ -28,10 +28,12 @@ def question_of(task: ExecTask) -> str:
 
 
 def _math_equal(a: str, b: str) -> bool:
-    from math_verify import parse, verify
+    from math_verify import verify
+
+    from certcascade.evalkit.grading import parse_answer
 
     def work() -> bool:
-        pa, pb = parse(a, parsing_timeout=None), parse(b, parsing_timeout=None)
+        pa, pb = parse_answer(a), parse_answer(b)
         return bool(pa and pb and verify(pa, pb, timeout_seconds=None))
 
     try:

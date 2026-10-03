@@ -43,12 +43,28 @@ def grade_numeric(text: str, gold: str) -> tuple[bool, str | None]:
     return (a is not None and b is not None and abs(a - b) < 1e-6), got
 
 
+def parse_answer(text: str):
+    """Math-Verify parse of a model answer. Models sometimes reply with bare LaTeX and no
+    delimiters (e.g. `\\sqrt{117}`), which parses to nothing; then the last non-empty line
+    is retried as inline math. Found on real labels 2026-10-03 (D-065)."""
+    from math_verify import parse
+
+    r = parse(text, parsing_timeout=None)
+    if r:
+        return r
+    lines = [ln.strip() for ln in text.strip().splitlines() if ln.strip()]
+    if not lines:
+        return r
+    last = lines[-1].removeprefix("Answer:").removeprefix("answer:").strip().rstrip(".")
+    return parse(f"${last}$", parsing_timeout=None)
+
+
 def grade_math_expr(text: str, gold: str) -> tuple[bool, str | None]:
     from math_verify import parse, verify
 
     def work() -> tuple[bool, str | None]:
         g = parse(f"${gold}$", parsing_timeout=None)
-        r = parse(text, parsing_timeout=None)
+        r = parse_answer(text)
         return bool(verify(g, r, timeout_seconds=None)), (str(r[-1]) if r else None)
 
     try:
