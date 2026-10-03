@@ -22,18 +22,64 @@ from certcascade.core.types import ExecResult, ExecTask
 DEFAULT_TIMEOUT_S = 120.0
 TRANSIENT = ("RateLimitError", "ServiceUnavailableError", "APIConnectionError",
              "InternalServerError", "Timeout", "APIError")
-_SEMAPHORES: dict[str, threading.BoundedSemaphore] = {}
+class AdaptiveGate:
+    """Concurrency gate whose limit adapts to the provider (AIMD): a throttling response
+    halves the limit (down to 1); every `GROW_AFTER` successes add 1 back (up to the
+    configured `max_concurrency`). Free-tier keys allow fewer parallel calls as they approach
+    their daily limit (measured on motapis 2026-10-03), so we slow down instead of failing."""
+
+    GROW_AFTER = 20
+
+    def __init__(self, max_limit: int) -> None:
+        self.max_limit = max_limit
+        self.limit = max_limit
+        self.active = 0
+        self.ok_streak = 0
+        self.cond = threading.Condition()
+
+    def try_acquire(self) -> bool:
+        with self.cond:
+            if self.active < self.limit:
+                self.active += 1
+                return True
+            return False
+
+    def acquire(self) -> None:
+        with self.cond:
+            while self.active >= self.limit:
+                self.cond.wait(timeout=5.0)
+            self.active += 1
+
+    def release(self) -> None:
+        with self.cond:
+            self.active -= 1
+            self.cond.notify_all()
+
+    def throttled(self) -> None:
+        with self.cond:
+            self.limit = max(1, self.limit // 2)
+            self.ok_streak = 0
+
+    def succeeded(self) -> None:
+        with self.cond:
+            self.ok_streak += 1
+            if self.ok_streak >= self.GROW_AFTER and self.limit < self.max_limit:
+                self.limit += 1
+                self.ok_streak = 0
+                self.cond.notify_all()
+
+
+_SEMAPHORES: dict[str, AdaptiveGate] = {}
 _SEM_LOCK = threading.Lock()
 
 
-def provider_semaphore(provider: ProviderConfig,
-                       key_env: str | None = None) -> threading.BoundedSemaphore:
-    """One concurrency gate per provider endpoint + key name, shared by every executor of
+def provider_semaphore(provider: ProviderConfig, key_env: str | None = None) -> AdaptiveGate:
+    """One adaptive gate per provider endpoint + key name, shared by every executor of
     this process (labeling, serving, verifiers)."""
     key = f"{provider.base_url}|{key_env or provider.api_key_env}"
     with _SEM_LOCK:
         if key not in _SEMAPHORES:
-            _SEMAPHORES[key] = threading.BoundedSemaphore(provider.max_concurrency)
+            _SEMAPHORES[key] = AdaptiveGate(provider.max_concurrency)
         return _SEMAPHORES[key]
 
 
@@ -48,12 +94,12 @@ class KeySlot:
         self.provider = provider
         self.envs = [e for e in [provider.api_key_env, *provider.extra_key_envs] if e] or [None]
         self.env: str | None = None
-        self.sem: threading.BoundedSemaphore | None = None
+        self.sem: AdaptiveGate | None = None
 
     def __enter__(self) -> KeySlot:
         sems = [(e, provider_semaphore(self.provider, e)) for e in self.envs]
         for e, sem in sems:
-            if sem.acquire(blocking=False):
+            if sem.try_acquire():
                 self.env, self.sem = e, sem
                 return self
         with _SEM_LOCK:
@@ -68,19 +114,32 @@ class KeySlot:
             self.sem.release()
 
 
+# Exhaustion vocabulary. Throttling that merely MENTIONS a limit ("Too many requests at
+# once while near the free tier daily limit. Wait a few seconds and retry. Nothing is wrong
+# with your key.") is NOT exhaustion: see _RETRYABLE (false stop on 2026-10-03, D-068).
 _QUOTA = re.compile(
     r"quota|insufficient|balance|credit|billing|exceeded your|daily limit|monthly limit|"
     r"usage limit|limit reached|out of tokens|余额|额度|用量|欠费", re.IGNORECASE)
+_RETRYABLE = re.compile(
+    r"retry|try again|wait a|too many requests at once|nothing is wrong|slow down|"
+    r"temporar", re.IGNORECASE)
 
 
 def is_quota_error(name: str, msg: str, status: int | None) -> bool:
     """Quota/balance exhaustion (not transient throttling). 402 always; 401/403/429 when the
-    message talks about quota, balance, credit or a daily/monthly limit."""
+    message talks about quota, balance, credit or a daily/monthly limit AND does not tell
+    us to wait and retry."""
     if status == 402:
         return True
+    if _RETRYABLE.search(msg):
+        return False
     return bool(_QUOTA.search(msg)) and (status in (None, 401, 403, 429)
                                          or "RateLimit" in name or "Auth" in name
                                          or "Permission" in name)
+
+
+def is_throttle(name: str, msg: str, status: int | None) -> bool:
+    return status == 429 or "RateLimit" in name or bool(_RETRYABLE.search(msg))
 
 
 def _retry_after(e: Exception) -> float | None:
@@ -163,6 +222,7 @@ class LiteLLMExecutor:
                     if key:
                         kwargs["api_key"] = key
                     resp = litellm.completion(**kwargs)
+                    slot.sem.succeeded()
                 break
             except Exception as e:  # provider errors -> retry if transient, else upstream
                 name = type(e).__name__
@@ -175,6 +235,9 @@ class LiteLLMExecutor:
                     raise QuotaExhaustedError(
                         f"{self.id}: key {env} refused for quota/balance ({name} "
                         f"{status}): {msg[:240]}", key_env=env) from None
+                if "slot" in locals() and slot.sem is not None and \
+                        is_throttle(name, msg, status):
+                    slot.sem.throttled()  # fewer parallel calls on this key from now on
                 if attempt + 1 < attempts and any(t in name for t in TRANSIENT):
                     wait = _retry_after(e) or self.provider.backoff_s * (2 ** attempt)
                     time.sleep(min(120.0, wait) * (0.75 + 0.5 * random.random()))

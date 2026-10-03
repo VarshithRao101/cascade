@@ -109,6 +109,9 @@ def test_concurrency_cap_and_key_pool(monkeypatch):
     ("insufficient balance for this request", True),
     ("daily limit reached for this key", True),
     ("Too many requests at once, slow down", False),
+    # exact motapis text (2026-10-03): throttling near the daily limit, NOT exhaustion
+    ("Too many requests at once while near the free tier daily limit. Wait a few seconds "
+     "and retry. Nothing is wrong with your key.", False),
 ])
 def test_quota_errors_are_not_retried(monkeypatch, msg, quota):
     from certcascade.core.errors import QuotaExhaustedError
@@ -158,3 +161,39 @@ def test_label_job_stops_on_quota(tmp_path):
         assert s.quota_exhausted == "KEY_X" and s.errors == 1 and s.not_started == 49
     finally:
         rt.close()
+
+
+def test_adaptive_gate_halves_on_throttle_and_regrows():
+    from certcascade.executors.api_llm import AdaptiveGate
+
+    g = AdaptiveGate(8)
+    g.throttled()
+    assert g.limit == 4
+    g.throttled()
+    g.throttled()
+    g.throttled()
+    assert g.limit == 1  # never below 1
+    for _ in range(AdaptiveGate.GROW_AFTER * 3):
+        g.succeeded()
+    assert g.limit == 4
+    assert g.try_acquire() and g.active == 1
+    g.release()
+    assert g.active == 0
+
+
+def test_throttle_shrinks_the_key_gate(monkeypatch):
+    calls = []
+
+    def fn(**kw):
+        calls.append(1)
+        if len(calls) < 3:
+            e = RateLimitError("Too many requests at once while near the free tier daily "
+                               "limit. Wait a few seconds and retry.")
+            e.status_code = 429
+            raise e
+        return _resp("fine")
+
+    ex = _ex(monkeypatch, fn, retries=5, max_concurrency=8)
+    assert ex.run(_task()).text == "fine"
+    gate = api_llm.provider_semaphore(ex.provider)
+    assert gate.limit == 2  # 8 -> 4 -> 2 after two throttles
