@@ -516,6 +516,66 @@ def recertify(executor: str, workers: int = 4, config_dir: str | None = None) ->
     typer.echo(f"{rep.cells_issued} cells reissued (new epoch)")
 
 
+@app.command(name="propose-update")
+def propose_update_cmd(shift: float = 0.5, apply: bool = typer.Option(
+        True, "--apply/--dry-run", help="apply if the gate passes"),
+        config_dir: str | None = None) -> None:
+    """N5 E5: propose more aggressive cut points; apply only if every family's certificate
+    passes on the held-out validation split, else roll back."""
+    import json
+    from pathlib import Path
+
+    from certcascade.calibration.cells import build_cells
+    from certcascade.calibration.n1 import attach_verdicts
+    from certcascade.certificate.changes import component_fingerprints
+    from certcascade.certificate.gate import gate_update, propose_shift
+    from certcascade.core.ids import now_iso
+    from certcascade.estimator import DifficultyEstimator
+    from certcascade.estimator.features import Featurizer
+    from certcascade.evalkit.calibrate_run import to_points
+    from certcascade.evalkit.matrix import executor_order, load_matrix, load_verifier_matrix
+    from certcascade.router.policy import CalibratedPolicy
+    from certcascade.runtime import build_runtime
+
+    rt = build_runtime(config_dir)
+    try:
+        art = Path(rt.cfg.settings.artifacts_dir)
+        feat = Featurizer(art / "embeddings_cache.npz")
+        est = DifficultyEstimator.load(art / "estimator.joblib", feat)
+        old = CalibratedPolicy.load(art / "policy.json")
+        val = to_points(est, load_matrix(rt.db, ["validation"], executor_order(rt.cfg)))
+        attach_verdicts(val, load_verifier_matrix(rt.db))
+        feat.save()
+        new = propose_shift(old, shift)
+        res = gate_update(new, val)
+        for fam, r in sorted(res.families.items()):
+            typer.echo(f"  {fam:<9} n={r['n']} k={r.get('k')} p={r.get('p_value', 1):.4f} "
+                       f"{'CERTIFIED' if r['certified'] else 'FAILS'} cuts={r.get('cuts')}")
+        typer.echo(("ACCEPTED: " if res.accepted else "REJECTED: ") + res.reason)
+        rt.db.execute("INSERT INTO change_events (ts, kind, component, old_fp, new_fp, detail, "
+                      "cells_revoked) VALUES (?,?,?,?,?,?,?)",
+                      (now_iso(), "router_update", "policy", old.version, new.version,
+                       json.dumps({"shift": shift, "accepted": res.accepted,
+                                   "applied": res.accepted and apply,
+                                   "families": res.families}), 0))
+        if res.accepted and apply:
+            new.meta["gated_update"] = {"shift": shift, "from": old.version}
+            new.save(art / "policy.json")
+            rt.pipeline._d_cache = None
+            fps = component_fingerprints(rt.pipeline)
+            cells = build_cells(new, val, fps)
+            epoch = 1 + max([c.epoch for c in rt.pipeline.registry.list_cells()] or [0])
+            for c in cells:
+                c.epoch = epoch
+                rt.pipeline.registry.reissue(c, f"gated router update {old.version} -> "
+                                                f"{new.version}")
+            rt.pipeline.registry.retire_except({c.key.cell_id for c in cells},
+                                               f"superseded by gated update {new.version}")
+            typer.echo(f"applied: policy {new.version}, {len(cells)} cells (epoch {epoch})")
+    finally:
+        rt.close()
+
+
 @app.command(name="evaluate-length")
 def evaluate_length_cmd(resplits: int = 20, config_dir: str | None = None) -> None:
     """N4: output tokens and accuracy per length class + validity re-splits."""
