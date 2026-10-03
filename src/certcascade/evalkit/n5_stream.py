@@ -1,0 +1,255 @@
+"""N5 stream experiments E1-E4, E6 on the MOCK world (docs/03 N5, docs/11 E1-E6).
+
+A stream of T queries (validation + audit items, sampled with replacement; the test split
+stays frozen) runs through the calibrated policy. At step `t_change` one event happens:
+  E1  announced model update (mid tier much worse; the fingerprint changes)
+  E2  announced small update (mid tier slightly different: carry-over should be cheap)
+  E3  verifier swap (a paired verifier's blind spot grows; its config fingerprint changes)
+  E4  traffic drift (the stream shifts to the hardest items; nothing is announced)
+  E6  silent substitution (small tier much worse; same name and metadata fingerprint)
+Methods:
+  static      calibrate once, never revoke (what conformal cascades do today)
+  N5          metadata check every step (announced changes), behavioral probe every
+              `probe_every` steps, audits + e-process on certified cells; revoked cells
+              fail safe to the cheapest certified cell above; recertification by replay +
+              carry-over after `recert_delay` steps (labels = flip set)
+  N5-full     same detection and fail-safe, but recertification relabels everything
+              (labels = whole calibration set): the oracle-cost baseline for Proposition C
+Correctness and verifier verdicts come from the live mock executors/verifiers (the same
+seeds as the label matrix), so a changed component really changes answers. Everything here
+is SYNTHETIC: it tests the mechanism, not real models.
+"""
+
+from __future__ import annotations
+
+import copy
+import random
+from dataclasses import dataclass, field
+
+from certcascade.calibration.fit import CalPoint, calibrate, simulate
+from certcascade.certificate.fingerprint import probe
+from certcascade.certificate.monitor import MonitorState, update
+from certcascade.config.schema import MockParams
+from certcascade.core.types import ExecTask
+from certcascade.evalkit.datasets import Item
+from certcascade.evalkit.grading import reference_response
+from certcascade.evalkit.mock_difficulty import latent_difficulty
+from certcascade.executors.mock import MockExecutor
+from certcascade.router.policy import CalibratedPolicy, TaskPolicy
+from certcascade.verifiers.mock import MockVerifier, mock_is_correct
+
+EVENTS = ("E1", "E2", "E3", "E4", "E6")
+
+
+@dataclass
+class World:
+    executors: dict[str, MockExecutor]
+    verifiers: dict[str, MockVerifier]
+    agreement: dict[str, str] = field(default_factory=dict)  # verifier id -> partner
+    price: dict[str, tuple[float, float]] = field(default_factory=dict)  # $/token in, out
+
+    def point(self, it: Item, task_type: str, score: float, u: float) -> CalPoint:
+        gold = reference_response(it)
+        meta = {"answer": gold, "difficulty": latent_difficulty(it), "task_type": task_type}
+        correct, cost, vpass, vcost, texts, tasks = {}, {}, {}, {}, {}, {}
+        for eid, ex in self.executors.items():
+            t = ExecTask(query_id=f"{it.id}|{eid}", messages=[], meta=meta)
+            r = ex.run(t)
+            texts[eid], tasks[eid] = r, t
+            correct[eid] = int(mock_is_correct(r.text, gold))
+            pin, pout = self.price.get(eid, (0.0, 0.0))
+            cost[eid] = (len(it.question) // 4) * pin + r.tokens_out * pout
+        for eid in self.executors:
+            vpass[eid] = {vid: int(v.verify(tasks[eid], texts[eid]).passed)
+                          for vid, v in self.verifiers.items()}
+            vcost[eid] = {vid: 0.0 for vid in self.verifiers}
+            for vid, partner in self.agreement.items():
+                if partner != eid:
+                    vpass[eid][vid] = int(texts[eid].text == texts[partner].text)
+                    vcost[eid][vid] = cost[partner]
+        return CalPoint(it.id, task_type, score, u, correct, cost, vpass, vcost)
+
+
+@dataclass
+class StreamResult:
+    event: str
+    method: str
+    steps: int
+    t_change: int
+    excess_before: float
+    excess_after: float
+    peak_window: float
+    violating_windows: int
+    windows_after: int
+    detect_delay: int | None
+    labels: int
+    cost_ratio_after: float  # cost per query after the change vs the static method
+    notes: str = ""
+
+
+@dataclass
+class _Run:
+    losses: list[int] = field(default_factory=list)
+    costs: list[float] = field(default_factory=list)
+
+
+def _changed(event: str, world: World) -> tuple[World, str, bool]:
+    """(new world, changed component, announced?)."""
+    w = World(dict(world.executors), dict(world.verifiers), world.agreement, world.price)
+    if event in ("E1", "E2", "E6"):
+        eid = "mock-small" if event == "E6" else "mock-mid"
+        old = w.executors[eid]
+        skill = {"E1": 0.55, "E2": 0.90, "E6": 0.35}[event]
+        w.executors[eid] = MockExecutor(old.id, old.model,
+                                        old.params.model_copy(update={"skill": skill}))
+        return w, eid, event != "E6"
+    if event == "E3":
+        vid = next(iter(w.verifiers))
+        v = w.verifiers[vid]
+        w.verifiers[vid] = MockVerifier(v.id, min(1.0, v.false_accept * 4), v.false_reject,
+                                        {k: min(1.0, b * 4) for k, b in v.by_executor.items()},
+                                        v.difficulty_corr)
+        return w, f"verifier:{vid}", True
+    return w, "traffic", False  # E4: nothing changes in the system
+
+
+def _deps(tp: TaskPolicy, entry: int) -> set[str]:
+    out, i, esc = {tp.executors[entry]}, entry, 0
+    while (v := tp.verifier_for(i)) is not None:
+        out.add(f"verifier:{v}")
+        i = tp.next_on_fail(i, esc)
+        esc += 1
+        out.add(tp.executors[i])
+    return out
+
+
+def run_stream(policy: CalibratedPolicy, world: World, stream: list[tuple[Item, str, float, float]],
+               cal: list[tuple[Item, str, float, float]], train_pts: list[CalPoint],
+               event: str, method: str, t_change: int = 1000, steps: int = 4000,
+               window: int = 200, audit_rate: float = 0.05, alpha: float = 0.05,
+               recert_delay: int = 200, probe_every: int = 250, seed: int = 7) -> StreamResult:
+    rng = random.Random(seed)
+    eps = policy.meta["epsilon"]
+    new_world, comp, announced = _changed(event, world)
+    hard = sorted(stream, key=lambda x: -latent_difficulty(x[0]))[: max(50, len(stream) // 4)]
+    pol = copy.deepcopy(policy)
+    revoked: set[tuple[str, int]] = set()  # (family, entry index)
+    monitors: dict[tuple[str, int], MonitorState] = {}
+    run = _Run()
+    detect_at = None
+    recert_at = None
+    labels = 0
+    base_probe = {e: probe(x)[0] for e, x in world.executors.items()} if method != "static" \
+        else {}
+    cache: dict[tuple[str, int], CalPoint] = {}
+
+    def pt(w: World, entry: tuple[Item, str, float, float], wid: int) -> CalPoint:
+        key = (entry[0].id, wid)
+        if key not in cache:
+            cache[key] = w.point(entry[0], entry[1], entry[2], entry[3])
+        return cache[key]
+
+    for t in range(steps):
+        live = new_world if t >= t_change else world
+        wid = 1 if t >= t_change else 0
+        src = hard if (event == "E4" and t >= t_change) else stream
+        item = src[rng.randrange(len(src))]
+        p = pt(live, item, wid)
+        tp = pol.for_task(p.task_type)
+        fam = tp.task_type
+        entry, _ = tp.route(p.score, p.uncertainty)
+        if method != "static" and (fam, entry) in revoked:
+            # fail-safe: cheapest certified entry above, else the strongest
+            ups = [j for j in range(entry + 1, len(tp.executors)) if (fam, j) not in revoked]
+            entry = ups[0] if ups else len(tp.executors) - 1
+        o = simulate(p, tp, entry)
+        strongest = tp.executors[-1]
+        loss = int(not p.correct[o.executor] and p.correct[strongest])
+        run.losses.append(loss)
+        run.costs.append(o.cost)
+        if method == "static":
+            continue
+        # --- detection: announced fingerprint changes (checked every step, free)
+        if t >= t_change and detect_at is None:
+            fired = announced
+            if not fired and comp in live.executors and t % probe_every == 0:
+                fired = probe(live.executors[comp])[0] != base_probe[comp]
+            if fired:
+                detect_at = t
+                for f, ftp in pol.tasks.items():
+                    if ftp.pooled_into:
+                        continue
+                    for j in range(len(ftp.executors)):
+                        if comp in _deps(ftp, j):
+                            revoked.add((f, j))
+                recert_at = t + recert_delay
+        # --- audits + e-process on certified (non-revoked) cells
+        if (fam, entry) not in revoked and o.executor != strongest and \
+                rng.random() < audit_rate:
+            st = monitors.setdefault((fam, entry), MonitorState(f"{fam}|{entry}", 1))
+            if update(st, loss, eps, alpha):
+                revoked.add((fam, entry))
+                if detect_at is None and t >= t_change:
+                    detect_at = t
+                if recert_at is None:
+                    recert_at = t + recert_delay
+        # --- recertification: replay calibration on the live world, re-run the LTT
+        if recert_at is not None and t == recert_at:
+            old_cal = [pt(world, c, 0) for c in cal]
+            new_cal = [pt(live, c, wid) for c in cal]
+            changed_ex = comp if comp in live.executors else None
+            if changed_ex:
+                flips = sum(a.correct[changed_ex] != b.correct[changed_ex] or
+                            a.vpass[changed_ex] != b.vpass[changed_ex]
+                            for a, b in zip(old_cal, new_cal, strict=True))
+            else:
+                flips = sum(a.vpass != b.vpass for a, b in zip(old_cal, new_cal, strict=True))
+            labels += len(new_cal) if method == "N5-full" else flips
+            m = policy.meta
+            fresh = calibrate(train_pts, new_cal, list(world.executors), eps, m["delta"],
+                              m["guarantee"], m["margin"], 100, policy.estimator_version,
+                              m.get("pairings") or {}, m.get("max_escalations", 2))
+            if event == "E4":
+                fresh = pol  # nothing to replay: drift is in the traffic, keep audited state
+            pol = fresh
+            revoked = {r for r in revoked if event == "E4"}
+            monitors.clear()
+            recert_at = None
+
+    def mean(xs):
+        return sum(xs) / max(1, len(xs))
+
+    after = run.losses[t_change:]
+    wins = [mean(after[i:i + window]) for i in range(0, len(after) - window + 1, window)]
+    return StreamResult(event, method, steps, t_change, mean(run.losses[:t_change]),
+                        mean(after), max(wins) if wins else 0.0,
+                        sum(w > eps for w in wins), len(wins),
+                        None if detect_at is None else detect_at - t_change, labels,
+                        mean(run.costs[t_change:]), "")
+
+
+def format_stream(rows: list[StreamResult], eps: float) -> str:
+    base = {(r.event): r.cost_ratio_after for r in rows if r.method == "static"}
+    lines = [f"N5 stream experiments (MOCK world, SYNTHETIC events; eps={eps}; window 200)",
+             "| Event | Method | excess before | excess after | peak window | windows > eps | "
+             "detection delay | labels | cost after vs static |",
+             "|---|---|---|---|---|---|---|---|---|"]
+    for r in rows:
+        cr = r.cost_ratio_after / base[r.event] if base.get(r.event) else 1.0
+        lines.append(f"| {r.event} | {r.method} | {r.excess_before:.1%} | {r.excess_after:.1%} | "
+                     f"{r.peak_window:.1%} | {r.violating_windows}/{r.windows_after} | "
+                     f"{'-' if r.detect_delay is None else r.detect_delay} | {r.labels} | "
+                     f"{cr:.2f} |")
+    return "\n".join(lines)
+
+
+def mock_world(cfg) -> World:
+    ex = {sm.id: MockExecutor(sm.id, sm.model, sm.mock or MockParams())
+          for _, sm in cfg.models.all_submodels()}
+    vs = {v.id: MockVerifier(v.id, v.false_accept, v.false_reject, v.false_accept_by_executor,
+                             v.difficulty_corr)
+          for v in cfg.verifiers.verifiers if v.kind == "mock"}
+    agree = {v.id: v.executor for v in cfg.verifiers.verifiers if v.kind == "agreement"}
+    price = {e: (cfg.prices.models[e].input_per_mtok / 1e6,
+                 cfg.prices.models[e].output_per_mtok / 1e6) for e in ex}
+    return World(ex, vs, agree, price)
