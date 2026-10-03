@@ -91,6 +91,8 @@ def steps(text: str) -> list[tuple[str, str]]:
                 break  # end of sentence, not a decimal point
             r += 1
         right = text[i + 1:r].strip().rstrip(".,+-*/×÷^x· ").strip()
+        if re.fullmatch(r"\$\s*-?\d[\d,]*(?:\.\d+)?%?", right):
+            right = right.lstrip("$ ")  # a plain amount: keep just the number
         if not right or not _NUMBER.search(right):
             continue
         if _REMAINDER.match(text[r:r + 40]) and "/" not in right:
