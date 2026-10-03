@@ -9,6 +9,7 @@ not whether the right quantities were combined, so a correctly computed wrong pl
 
 from __future__ import annotations
 
+import math
 import re
 import time
 
@@ -19,10 +20,14 @@ _OPS = set("+-*/×÷^x·")
 _NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
 _FIRST_NUMBER = re.compile(r"\s*\$?\s*(-?\d[\d,]*(?:\.\d+)?)")
 _SAFE = re.compile(r"^[\d.+\-*/() ]+$")
+# "54 ÷ 8 = 6 full packs, 6 left over": integer division stated with a remainder
+_REMAINDER = re.compile(r"^\W{0,3}[^\n]{0,25}?\b(remainder|rem\b|r\s?\d|left ?over|full|"
+                        r"whole|complete)", re.IGNORECASE)
 MAX_STEPS = 50
 # LaTeX and typography that models use for plain arithmetic (2026-10-03 audit: \times,
 # \(...\), the Unicode minus and middle dot made the verifier misread correct steps).
-_TEX = [(r"\times", "×"), (r"\cdot", "·"), (r"\div", "÷"), (r"\left", ""), (r"\right", ""),
+_TEX = [("{,}", ""), (r"\times", "×"), (r"\cdot", "·"), (r"\div", "÷"),
+        (r"\left", ""), (r"\right", ""),
         (r"\(", " "), (r"\)", " "), (r"\[", " "), (r"\]", " "), ("{", "("), ("}", ")"),
         ("\u2212", "-"), ("\u2009", " "), ("\u00a0", " ")]
 
@@ -82,10 +87,14 @@ def steps(text: str) -> list[tuple[str, str]]:
             continue
         r = i + 1
         while r < len(text) and text[r] in _ALLOWED and text[r] not in "\n":
+            if text[r] == "." and not text[r + 1:r + 2].isdigit():
+                break  # end of sentence, not a decimal point
             r += 1
         right = text[i + 1:r].strip().rstrip(".,+-*/×÷^x· ").strip()
         if not right or not _NUMBER.search(right):
             continue
+        if _REMAINDER.match(text[r:r + 40]) and "/" not in right:
+            right += " //"  # integer quotient: compare against floor(left)
         out.append((left, right))
         if len(out) >= MAX_STEPS:
             break
@@ -96,6 +105,9 @@ def check_step(left: str, right: str) -> bool | None:
     val = _value(left)
     if val is None:
         return None
+    if right.endswith(" //"):
+        right = right[:-3]
+        val = float(math.floor(val + 1e-9))
     pct = right.endswith("%")
     rhs = right[:-1].strip() if pct else right
     stated = _value(rhs)
@@ -109,7 +121,8 @@ def check_step(left: str, right: str) -> bool | None:
     decimals = len(rhs.split(".")[1]) if plain and "." in rhs else 0
     tol = 0.5 * 10 ** (-decimals) + 1e-9 if decimals else max(1e-6, 1e-9 * abs(stated))
     if pct:  # "4/20 = 20%": either the fraction or the percentage form is fine
-        return abs(val * 100 - stated) <= tol or abs(val - stated / 100) <= tol / 100
+        return (abs(val * 100 - stated) <= tol or abs(val - stated / 100) <= tol / 100
+                or abs(val - stated) <= tol)  # "4 ÷ 8 × 100 = 50%" is already scaled
     return abs(val - stated) <= tol
 
 
