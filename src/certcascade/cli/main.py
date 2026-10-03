@@ -759,30 +759,93 @@ def serve(config_dir: str | None = None, host: str | None = None, port: int | No
 
 
 @app.command()
-def doctor(config_dir: str | None = None) -> None:
-    """Check environment and config without printing secrets."""
+def doctor(config_dir: str | None = None,
+           network: bool = typer.Option(True, "--network/--offline",
+                                        help="check provider reachability (free: lists models, "
+                                             "never generates)")) -> None:
+    """Check environment, config, keys (never printed), providers, DB, fingerprints, GPU."""
+    import datetime as dt
+    import os
+    import shutil
+    import sqlite3
+
     from certcascade.config.dotenv import load_dotenv
+    from certcascade.config.secrets import get_key, key_source
 
     load_dotenv(".env")
-    checks: dict[str, str] = {"python": sys.version.split()[0], "platform": platform.platform(),
-                              "certcascade": __version__}
+    checks: dict[str, object] = {"python": sys.version.split()[0],
+                                 "platform": platform.platform(), "certcascade": __version__}
+    extras = {}
+    for mod, extra in (("fastapi", "server"), ("litellm", "api"),
+                       ("sentence_transformers", "estimator"), ("mcp", "mcp"),
+                       ("keyring", "keyring"), ("datasets", "eval")):
+        try:
+            __import__(mod)
+            extras[extra] = "installed"
+        except ImportError:
+            extras[extra] = "missing"
+    checks["extras"] = extras
     try:
         cfg = load_config(config_dir)
         checks["config"] = "ok"
         checks["submodels"] = ", ".join(sm.id for _, sm in cfg.models.all_submodels())
-        import os
+        used = {sm.provider for _, sm in cfg.models.all_submodels()}
         for name, p in cfg.models.providers.items():
-            if p.api_key_env:
-                checks[f"key:{name}"] = "set" if os.environ.get(p.api_key_env) else "MISSING"
+            if not p.api_key_env:
+                continue
+            src = key_source(p.api_key_env)
+            checks[f"key:{name}"] = (f"set ({src})" if src != "missing" else
+                                     "MISSING" + ("" if name in used else " (provider unused)"))
+            if network and name in used and p.base_url and src != "missing":
+                import httpx
+
+                try:
+                    r = httpx.get(p.base_url.rstrip("/") + "/models", timeout=10,
+                                  headers={"Authorization": f"Bearer {get_key(p.api_key_env)}"})
+                    checks[f"provider:{name}"] = (f"reachable ({len(r.json().get('data', []))} "
+                                                  "models)" if r.status_code == 200
+                                                  else f"HTTP {r.status_code}")
+                except Exception as e:  # noqa: BLE001 - reported, never raised
+                    checks[f"provider:{name}"] = f"unreachable ({type(e).__name__})"
+        db_path = cfg.settings.db_path
+        if os.path.exists(db_path):
+            con = sqlite3.connect(db_path)
+            try:
+                checks["db"] = f"{db_path}: " + con.execute(
+                    "PRAGMA quick_check").fetchone()[0]
+                cells = dict(con.execute("SELECT state, COUNT(*) FROM cert_cells GROUP BY "
+                                         "state").fetchall())
+                checks["certificates"] = cells or "none (run `cascade calibrate`)"
+                now = dt.datetime.now(dt.UTC)
+                fresh = {}
+                for _, sm in cfg.models.all_submodels():
+                    row = con.execute("SELECT ts, method FROM fingerprints WHERE component=? "
+                                      "ORDER BY rowid DESC LIMIT 1", (sm.id,)).fetchone()
+                    if row:
+                        age = (now - dt.datetime.fromisoformat(row[0])).total_seconds() / 3600
+                        fresh[sm.id] = f"{row[1]} {age:.1f} h old" + (" (stale)" if age > 24
+                                                                       else "")
+                    else:
+                        fresh[sm.id] = "never (run `cascade check-changes`)"
+                checks["fingerprints"] = fresh
+            except sqlite3.DatabaseError as e:
+                checks["db"] = f"{db_path}: ERROR {e}"
+            finally:
+                con.close()
+        else:
+            checks["db"] = f"{db_path}: not created yet"
+        art = os.path.join(cfg.settings.artifacts_dir, "policy.json")
+        checks["calibration"] = "present" if os.path.exists(art) else "none (strong-only)"
     except CascadeError as e:
         checks["config"] = f"ERROR: {e}"
     try:
         import pynvml  # type: ignore[import-not-found]
         pynvml.nvmlInit()
-        checks["nvml"] = pynvml.nvmlDeviceGetName(pynvml.nvmlDeviceGetHandleByIndex(0))
+        checks["gpu"] = pynvml.nvmlDeviceGetName(pynvml.nvmlDeviceGetHandleByIndex(0))
     except Exception:
-        checks["nvml"] = "not available (install extra 'gpu' for Stage B)"
-    typer.echo(json.dumps(checks, indent=2))
+        checks["gpu"] = ("nvidia-smi present; install extra 'gpu' for energy"
+                         if shutil.which("nvidia-smi") else "no NVIDIA GPU detected")
+    typer.echo(json.dumps(checks, indent=2, default=str))
 
 
 if __name__ == "__main__":
