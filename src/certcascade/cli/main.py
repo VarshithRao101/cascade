@@ -577,6 +577,60 @@ def propose_update_cmd(shift: float = 0.5, apply: bool = typer.Option(
         rt.close()
 
 
+@app.command(name="n5-stream")
+def n5_stream_cmd(events: str = "E1,E2,E3,E4,E6", steps: int = 4000, t_change: int = 1000,
+                  audit_rate: float = 0.05, config_dir: str | None = None) -> None:
+    """N5 E1-E6 stream experiments on the MOCK world (static vs N5 vs N5 with full
+    relabeling): delivered excess over time, detection delay, labels, fail-safe cost."""
+    from pathlib import Path
+
+    from certcascade.calibration.n1 import attach_verdicts
+    from certcascade.estimator import DifficultyEstimator
+    from certcascade.estimator.features import Featurizer
+    from certcascade.evalkit.calibrate_run import to_points
+    from certcascade.evalkit.matrix import executor_order, load_matrix, load_verifier_matrix
+    from certcascade.evalkit.n5_stream import format_stream, mock_world, run_stream
+    from certcascade.router.policy import CalibratedPolicy
+    from certcascade.runtime import build_runtime
+
+    rt = build_runtime(config_dir)
+    try:
+        if any(rt.cfg.models.providers[sm.provider].kind != "mock"
+               for _, sm in rt.cfg.models.all_submodels()):
+            typer.echo("n5-stream runs on the mock world only (use runs/mockcheck/config)",
+                       err=True)
+            raise typer.Exit(2)
+        art = Path(rt.cfg.settings.artifacts_dir)
+        feat = Featurizer(art / "embeddings_cache.npz")
+        est = DifficultyEstimator.load(art / "estimator.joblib", feat)
+        pol = CalibratedPolicy.load(art / "policy.json")
+        ex = executor_order(rt.cfg)
+
+        def scored(splits):
+            items = load_matrix(rt.db, splits, ex)
+            preds = est.predict_many([x.item.question for x in items])
+            return [(x.item, x.task_type, p.score, p.uncertainty)
+                    for x, p in zip(items, preds, strict=True)]
+
+        stream, cal = scored(["validation", "audit"]), scored(["calibration"])
+        train = to_points(est, load_matrix(rt.db, ["train"], ex))
+        attach_verdicts(train, load_verifier_matrix(rt.db))
+        feat.save()
+        world = mock_world(rt.cfg)
+        rows = []
+        for ev in events.split(","):
+            for m in ("static", "N5", "N5-full"):
+                rows.append(run_stream(pol, world, stream, cal, train, ev.strip(), m,
+                                       t_change, steps, audit_rate=audit_rate))
+        text = format_stream(rows, pol.meta["epsilon"])
+        out = Path(rt.cfg.settings.runs_dir) / "n5_stream_report.md"
+        out.write_text(text + "\n", encoding="utf-8")
+        typer.echo(text)
+        typer.echo(f"saved: {out}")
+    finally:
+        rt.close()
+
+
 @app.command(name="evaluate-length")
 def evaluate_length_cmd(resplits: int = 20, config_dir: str | None = None) -> None:
     """N4: output tokens and accuracy per length class + validity re-splits."""

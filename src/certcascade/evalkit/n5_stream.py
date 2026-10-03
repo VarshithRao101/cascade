@@ -35,6 +35,7 @@ from certcascade.evalkit.datasets import Item
 from certcascade.evalkit.grading import reference_response
 from certcascade.evalkit.mock_difficulty import latent_difficulty
 from certcascade.executors.mock import MockExecutor
+from certcascade.pipeline.execution import execute_with_guard
 from certcascade.router.policy import CalibratedPolicy, TaskPolicy
 from certcascade.verifiers.mock import MockVerifier, mock_is_correct
 
@@ -54,7 +55,7 @@ class World:
         correct, cost, vpass, vcost, texts, tasks = {}, {}, {}, {}, {}, {}
         for eid, ex in self.executors.items():
             t = ExecTask(query_id=f"{it.id}|{eid}", messages=[], meta=meta)
-            r = ex.run(t)
+            r, _ = execute_with_guard(ex, t)  # same truncation guard as the label matrix
             texts[eid], tasks[eid] = r, t
             correct[eid] = int(mock_is_correct(r.text, gold))
             pin, pout = self.price.get(eid, (0.0, 0.0))
