@@ -34,6 +34,7 @@ Overall project novelty: **about 6.5–7/10**. That is publishable at a solid ve
 1. **Cells.** A cell is c = (task_type, executor/model, verifier, score band). Each cell holds a certificate: ε, δ, the evidence (n, k), the threshold, the fingerprint of every dependency, and a state in {CERTIFIED, PROVISIONAL, REVOKED, UNCERTIFIED}.
 2. **Change detection.** These events trigger revocation:
    - (a) a model fingerprint change, detected by canary prompts at temperature 0 plus provider-reported version fields;
+     *Refinement (D-077, measured 2026-10-03):* real API models answer canaries non-deterministically and silently switch backends behind one model name (38 provider fingerprints for one name), so the behavioral check is STATISTICAL: a baseline of repeated probes gives each canary a flip rate (Jeffreys mean), a new probe is a change only if its flip count is improbable under a Poisson-binomial null (p <= 0.01), truncated answers are excluded, and every passing probe joins the baseline (detection power grows with use). Candidate dependent claim: noise-calibrated, self-tightening behavioral fingerprint that triggers the localized revocation.
    - (b) a verifier version change;
    - (c) a router or strategy-memory update;
    - (d) a price or config change that affects routing;
