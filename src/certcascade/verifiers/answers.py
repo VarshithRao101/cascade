@@ -8,7 +8,6 @@
 
 from __future__ import annotations
 
-
 from certcascade.core.types import ExecTask
 from certcascade.evalkit.grading import (
     _to_float,
