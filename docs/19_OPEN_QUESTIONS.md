@@ -50,7 +50,7 @@ When answered, write the answer here with the date and add a decision in [15](15
 | # | Question | Proposal | Status |
 |---|---|---|---|
 | Q25 | Probe schedule and budget on motapis (16 canaries x 4 executors per probe; how often?) | Hourly while serving, plus before every calibration; dry-run estimate first | OPEN |
-| Q26 | Scoop re-check (arXiv: certificate / recertification / model update + routing) before submission | Run now-ish and again before submission; update docs/04 | OPEN |
+| Q26 | Scoop re-check (arXiv: certificate / recertification / model update + routing) before submission | Done 2026-10-03 (docs/04 addendum: no scoop; GhostPrint threat noted); repeat before submission | PARTLY ANSWERED |
 | Q27 | A real model-update event for E1/E6: two versions of the same model on the aggregator (or a local Q4 vs Q8 pair on the lab GPU, E2) | Pick after the label matrix exists | OPEN |
 
 ## Added in P7 (2026-10-03)

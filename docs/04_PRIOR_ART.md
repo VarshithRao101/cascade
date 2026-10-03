@@ -113,3 +113,14 @@ Log the date and new hits below.
 
 ### Search log
 - 2026-10-02: initial searches (session 1). Found PriceCheck (closest to N1) and DRS (closest to N5).
+
+## Scoop re-check 2026-10-03 (Q26, during P7/real-data start)
+Searches: arXiv/web for certificate / recertification / model update / revocation + LLM routing; patents for "risk certificate" + router + fallback + fingerprint.
+| Work | Link | Relation | Overlap with CASCADE |
+|---|---|---|---|
+| RACER: risk-aware calibrated efficient routing (2026-03) | https://arxiv.org/abs/2603.06616 | A | Distribution-free risk control for routing with nested model sets and abstention; calibrate-once, no change detection, revocation, fail-safe or carry-over (abstract). Cite as a static baseline next to RouteNLP |
+| When can CRC certify LLM outputs? (2026-06) | https://arxiv.org/abs/2606.29054 | B | Limits of CRC for structured outputs; no routing/changes |
+| GhostPrint: fingerprint spoofing in LLM inference services (2026-06) | https://arxiv.org/abs/2606.16100 | **Threat** | Malicious providers can fine-tune a weaker model to evade user-side fingerprinting. Impact on N5: canary probes alone are not trustworthy against an adversarial provider -> keep exogenous audits + e-process as the backstop (already in the design), keep the canary set secret and rotate it; state the threat model in the paper and patent (detects honest/accidental substitution by probes; adversarial substitution only through audited risk) |
+| Calibrate-Then-Delegate, Role-Stratified CRC | (already listed) | A | Mention recalibration after shift, but no localized revocation / fail-safe / label carry-over |
+| Patent search (web) | - | - | No patent found combining per-cell risk certificates with dependency fingerprints, revocation, fail-safe rerouting and replay-based label carry-over (web search only; a professional search is still needed) |
+Verdict: no direct scoop of N5 found. A professional prior-art search by the attorney remains necessary before filing.
