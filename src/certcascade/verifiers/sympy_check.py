@@ -14,26 +14,57 @@ import time
 
 from certcascade.core.types import ExecResult, ExecTask, VerifierResult
 
-_ALLOWED = set("0123456789.,$+-*/×÷^() x")
-_RHS = re.compile(r"\s*\$?\s*(-?\d[\d,]*(?:\.\d+)?)")
+_ALLOWED = set("0123456789.,$+-*/×÷^() x·%")
+_OPS = set("+-*/×÷^x·")
 _NUMBER = re.compile(r"\d[\d,]*(?:\.\d+)?")
+_FIRST_NUMBER = re.compile(r"\s*\$?\s*(-?\d[\d,]*(?:\.\d+)?)")
 _SAFE = re.compile(r"^[\d.+\-*/() ]+$")
 MAX_STEPS = 50
+# LaTeX and typography that models use for plain arithmetic (2026-10-03 audit: \times,
+# \(...\), the Unicode minus and middle dot made the verifier misread correct steps).
+_TEX = [(r"\times", "×"), (r"\cdot", "·"), (r"\div", "÷"), (r"\left", ""), (r"\right", ""),
+        (r"\(", " "), (r"\)", " "), (r"\[", " "), (r"\]", " "), ("{", "("), ("}", ")"),
+        ("\u2212", "-"), ("\u2009", " "), ("\u00a0", " ")]
+
+
+def _clean(text: str) -> str:
+    for a, b in _TEX:
+        text = text.replace(a, b)
+    return re.sub(r"\\frac\(([^()]*)\)\(([^()]*)\)", r"((\1)/(\2))", text)
 
 
 def _normalize(expr: str) -> str | None:
     e = expr.replace("$", "").replace("×", "*").replace("÷", "/").replace("^", "**")
+    e = e.replace("·", "*")
     e = re.sub(r"(?<=\d),(?=\d{3})", "", e)
     e = re.sub(r"(?<=[\d)])\s*x\s*(?=[\d(])", "*", e)
     e = e.strip()
     return e if _SAFE.match(e.replace("**", "*")) else None
 
 
+def _value(expr: str) -> float | None:
+    import sympy
+
+    e = _normalize(expr)
+    if e is None or not any(ch.isdigit() for ch in e):
+        return None
+    try:
+        return float(sympy.sympify(e, rational=True).evalf())
+    except (sympy.SympifyError, TypeError, ValueError, ZeroDivisionError, SyntaxError):
+        return None
+
+
 def steps(text: str) -> list[tuple[str, str]]:
-    """(left expression, stated result) for every checkable `expr = number`."""
+    """(left expression, stated right side) for every checkable `expr = value`. The right
+    side may itself be an expression (chained working such as `8×5 + 8×3 = 40 + 24`) and may
+    end in `%`. A left side that is the tail of a longer expression we cannot read (letters
+    or an operator just before it, e.g. `3r·6 + 20 = 160`) is skipped, never truncated."""
+    text = _clean(text)
     out: list[tuple[str, str]] = []
     for m in re.finditer("=", text):
         i = m.start()
+        if i > 0 and text[i - 1] in "<>!=" or text[i + 1:i + 2] == "=":
+            continue
         j = i
         while j > 0 and text[j - 1] in _ALLOWED:
             j -= 1
@@ -41,31 +72,44 @@ def steps(text: str) -> list[tuple[str, str]]:
         k = 0
         while k < len(left) and not (left[k].isdigit() or left[k] in "($"):
             k += 1
+        if any(ch in _OPS for ch in left[:k].replace(" x ", " ")) or \
+                (j > 0 and k == 0 and (text[j - 1].isalnum() or text[j - 1] in "_\\")):
+            continue  # tail of an expression we cannot read: skip, do not guess
         left = left[k:].strip()
-        rhs = _RHS.match(text, i + 1)
-        if not left or not rhs or len(_NUMBER.findall(left)) < 2:
+        if not left or len(_NUMBER.findall(left)) < 2:
             continue
-        if not re.search(r"\d\s*[+\-*/×÷^x]\s*[\d($]|\)\s*[+\-*/×÷^x]", left):
+        if not re.search(r"\d\s*[+\-*/×÷^x·]\s*[\d($]|\)\s*[+\-*/×÷^x·]", left):
             continue
-        out.append((left, rhs.group(1)))
+        r = i + 1
+        while r < len(text) and text[r] in _ALLOWED and text[r] not in "\n":
+            r += 1
+        right = text[i + 1:r].strip().rstrip(".,+-*/×÷^x· ").strip()
+        if not right or not _NUMBER.search(right):
+            continue
+        out.append((left, right))
         if len(out) >= MAX_STEPS:
             break
     return out
 
 
 def check_step(left: str, right: str) -> bool | None:
-    import sympy
-
-    expr = _normalize(left)
-    if expr is None:
+    val = _value(left)
+    if val is None:
         return None
-    try:
-        val = float(sympy.sympify(expr, rational=True).evalf())
-    except (sympy.SympifyError, TypeError, ValueError, ZeroDivisionError, SyntaxError):
-        return None
-    stated = float(right.replace(",", ""))
-    decimals = len(right.split(".")[1]) if "." in right else 0
-    tol = 0.5 * 10 ** (-decimals) + 1e-9 if decimals else 1e-6
+    pct = right.endswith("%")
+    rhs = right[:-1].strip() if pct else right
+    stated = _value(rhs)
+    if stated is None:  # right side not an expression we can read: use its first number
+        mnum = _FIRST_NUMBER.match(rhs)
+        if not mnum:
+            return None
+        rhs = mnum.group(1)
+        stated = float(rhs.replace(",", ""))
+    plain = re.fullmatch(r"-?\$?\d[\d,]*(\.\d+)?", rhs.replace(" ", "")) is not None
+    decimals = len(rhs.split(".")[1]) if plain and "." in rhs else 0
+    tol = 0.5 * 10 ** (-decimals) + 1e-9 if decimals else max(1e-6, 1e-9 * abs(stated))
+    if pct:  # "4/20 = 20%": either the fraction or the percentage form is fine
+        return abs(val * 100 - stated) <= tol or abs(val - stated / 100) <= tol / 100
     return abs(val - stated) <= tol
 
 
