@@ -86,3 +86,27 @@ def test_templates_are_read_only(tmp_path, monkeypatch):
         assert c.put("/cascade/v1/config/models", json={}).status_code == 409
     finally:
         rt.close()
+
+
+def test_foreign_artifacts_are_ignored(tmp_path):
+    """A policy calibrated for other executors (e.g. the mock world) must never route."""
+    import json
+
+    from certcascade.router.policy import CalibratedPolicy, TaskPolicy
+
+    art = tmp_path / "art"
+    art.mkdir()
+    CalibratedPolicy({"math": TaskPolicy("math", ["other-a", "other-b"], [5.0])},
+                     "est").save(art / "policy.json")
+    (art / "estimator.joblib").write_bytes(b"not used")
+    cfg = tmp_path / "config"
+    shutil.copytree(templates_dir(), cfg)
+    st = yaml.safe_load((cfg / "settings.yaml").read_text())
+    st["artifacts_dir"] = str(art)
+    (cfg / "settings.yaml").write_text(yaml.safe_dump(st))
+    rt = build_runtime(cfg, db_path=str(tmp_path / "f.db"), runs_dir=str(tmp_path / "runs"))
+    try:
+        assert rt.pipeline._d_components() is None
+        assert json.loads((art / "policy.json").read_text())["tasks"]  # untouched
+    finally:
+        rt.close()
