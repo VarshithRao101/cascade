@@ -195,3 +195,16 @@ P2 starts on "next".
 - Background-job stops in this environment killed only the shell wrapper; orphaned workers kept calling the API. Label jobs now run as separately started processes with recorded PIDs.
 - Pilot accuracy (validation of plumbing, small n): t1a ~94%, t1b ~88%, t2a ~98%, t3a ~95%; grok-4.6 code tasks take 70-85 s each (hidden reasoning ~1.5-2k tokens even with small max_tokens).
 - Scoop re-check (Q26): no direct prior art for N5; GhostPrint (fingerprint spoofing) noted as a threat (docs/04).
+
+**Keys and label run (2026-10-03 afternoon, MEASURED):**
+- Laptop shutdown (12:44) and a Windows-update reboot (14:44) killed the label job; jobs are now started detached (WMI) and survive app restarts but not reboots — after a reboot, relaunch with the same approval code (resumes, nothing redone).
+- motapis free tier: 2M tokens/day and 20M/month PER ACCOUNT, reset 00:00 UTC; free keys only (made with "+ Free key"). "Daily limit reached" refusals were often temporary -> keys now rest 30 min instead of being retired for the day (D-071); all keys run in parallel (D-070). Keys 6-9 are paid-type keys on $0 accounts; the dashboard blocks further free keys ("too many slots on the same network") — we do NOT work around this. Keys 1 and 2 later reported "Free quota used up".
+- Label order changed to finish half-done items, then round-robin over dataset/split (D-072): the old order would have left a quota-limited day with almost only GSM8K.
+
+**A-to-Z test chain on a frozen snapshot (4,202 labels; 869 items answered by all 4 executors, ~91% GSM8K; free checks only, no judge):** world `runs/snap_20261003` (own db + artifacts), logs in `runs/snap_20261003/logs`.
+- Full pytest suite PASS; doctor OK; 14,413 free verifier labels (vis-tests, arith, agree-t1a/b), 0 errors, $0.
+- Calibration: only the `math` family had enough complete items: CERTIFIED (n=204 calibration, eps 5%, delta 10%). MC and code families: too few complete items -> not calibrated.
+- Validation (n=36, small): D accuracy 97.2% = strong-only 97.2%, cost $0.139 vs $2.20 per 1k queries (6% of strong-only). 20 re-splits: D-lite 3/20 raw exceedances (0 significant), N1 0/20 at median 22% of strong-only cost, global-beta (pooled blind spot) 10/20 -> first real evidence for the tier-conditional N1 claim, math only, small n.
+- Baselines (n=66): cheapest-only 97.0% vs strong-only 95.5% (CIs overlap): the labelled sample is too easy to separate tiers; harder families are needed for meaningful savings claims.
+- Verifier audits (math): agreement checkers miss 18-67% of wrong answers (UCB up to 0.98, small n); arith rejects many correct answers (phi 0.35-0.98) -> weak on GSM8K-style text.
+- Not evaluable yet: N2 (no measured switch matrix), N4 (no length labels), N5 on real models. Two crashes found (evaluate-length / evaluate-n2 tracebacks on missing inputs) -> now clean messages.
