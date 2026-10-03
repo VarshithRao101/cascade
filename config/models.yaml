@@ -5,13 +5,13 @@ providers:
   motapis:
     kind: openai_compatible
     base_url: https://motapis.com/v1
-    # Owner's instruction 2026-10-03: key 1 is used up (daily/monthly limits); use ONLY the
-    # current key; when it runs out the job stops and the owner supplies the next one.
-    api_key_env: CASCADE_AGGREGATOR_KEY_2   # from env var or gitignored .env; never stored here
-    extra_key_envs: []
-    # Owner 2026-10-03: when the current key stops accepting requests, continue with the next
-    # one automatically (retired keys are remembered for the day in runs/key_state.json).
-    fallback_key_envs: [CASCADE_AGGREGATOR_KEY_3]
+    # Owner 2026-10-03 (D-070): keys 1-2 are used up for today. Key 3 and keys 4-9 run IN
+    # PARALLEL (each key has its own gate). Keys not yet in .env are skipped; a key that runs
+    # out is retired for the day (runs/key_state.json) and the others continue.
+    api_key_env: CASCADE_AGGREGATOR_KEY_3   # from env var or gitignored .env; never stored here
+    extra_key_envs: [CASCADE_AGGREGATOR_KEY_4, CASCADE_AGGREGATOR_KEY_5, CASCADE_AGGREGATOR_KEY_6,
+                     CASCADE_AGGREGATOR_KEY_7, CASCADE_AGGREGATOR_KEY_8, CASCADE_AGGREGATOR_KEY_9]
+    fallback_key_envs: []
     max_concurrency: 8   # per key; motapis refused ~40 parallel calls (2026-10-03)
     retries: 6
     backoff_s: 5
