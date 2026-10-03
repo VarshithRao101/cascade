@@ -93,35 +93,54 @@ def provider_semaphore(provider: ProviderConfig, key_env: str | None = None) -> 
 
 _RR = {"i": 0}
 KEY_STATE_FILE = Path(os.environ.get("CASCADE_KEY_STATE", "runs/key_state.json"))
-STUCK_THROTTLES = 12  # consecutive throttles at one parallel call -> key retired
+STUCK_THROTTLES = 12
+MAX_WAIT_FOR_KEY_S = 2 * 3600  # consecutive throttles at one parallel call -> key retired
 
 
 def _today() -> str:
     return datetime.date.today().isoformat()
 
 
+QUOTA_COOLDOWN_S = 1800  # a "limit reached" 429 rests the key, it does not end its day
+STUCK_COOLDOWN_S = 900
+
+
 def retired_keys() -> dict[str, dict]:
-    """Keys retired today (names -> reason). Values are never stored, only names."""
+    """Keys out of use right now (names -> reason): retired for today, or resting until
+    `until` (epoch s). Values are never stored, only names."""
     try:
         data = json.loads(KEY_STATE_FILE.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {}
-    return {k: v for k, v in data.items() if v.get("date") == _today()}
+    now = time.time()
+    return {k: v for k, v in data.items()
+            if v.get("date") == _today() and (v.get("until") is None or v["until"] > now)}
 
 
-def retire_key(env: str | None, reason: str) -> None:
+def next_key_return(provider: ProviderConfig) -> float | None:
+    """Epoch time at which the first RESTING key of this provider comes back (None if every
+    out-of-use key is retired for the whole day)."""
+    names = {provider.api_key_env, *provider.extra_key_envs, *provider.fallback_key_envs}
+    times = [v["until"] for k, v in retired_keys().items() if k in names and v.get("until")]
+    return min(times) if times else None
+
+
+def retire_key(env: str | None, reason: str, cooldown_s: float | None = None) -> None:
+    """Take a key out of use: for `cooldown_s` seconds, or (None) for the rest of the day."""
     if not env:
         return
     with _SEM_LOCK:
         data = retired_keys()
         data[env] = {"date": _today(), "reason": reason[:300]}
+        if cooldown_s:
+            data[env]["until"] = time.time() + cooldown_s
         try:
             KEY_STATE_FILE.parent.mkdir(parents=True, exist_ok=True)
             KEY_STATE_FILE.write_text(json.dumps(data, indent=2), encoding="utf-8")
         except OSError:
             pass
-    print(f"[cascade] key {env} retired for today: {reason[:160]}", file=sys.stderr,
-          flush=True)
+    span = f"resting {cooldown_s / 60:.0f} min" if cooldown_s else "retired for today"
+    print(f"[cascade] key {env} {span}: {reason[:160]}", file=sys.stderr, flush=True)
 
 
 _PRESENT: dict[str, tuple[float, bool]] = {}
@@ -171,6 +190,12 @@ class KeySlot:
         chain = [provider.api_key_env, *provider.extra_key_envs, *provider.fallback_key_envs]
         if any(chain):
             pool = usable_keys(provider)
+            while not pool:  # every key resting? wait for the first one to come back
+                back = next_key_return(provider)
+                if back is None or back - time.time() > MAX_WAIT_FOR_KEY_S:
+                    break
+                time.sleep(max(1.0, min(60.0, back - time.time() + 1)))
+                pool = usable_keys(provider)
             if not pool:
                 raise QuotaExhaustedError(
                     f"all keys of provider {provider.base_url} are retired for today "
@@ -327,9 +352,15 @@ class LiteLLMExecutor:
                 status = getattr(e, "status_code", None)
                 env = slot.env if "slot" in locals() else self.provider.api_key_env
                 if is_quota_error(name, msg, status):
-                    retire_key(env, f"quota/balance ({name} {status}): {msg[:200]}")
-                    if active_key_env(self.provider) is not None:
-                        continue  # next key in the chain, no backoff needed
+                    # an empty balance ends the key's day; a rate-style "limit reached" only
+                    # rests it (measured 2026-10-03: keys refused with "daily limit reached"
+                    # answered normally again minutes later)
+                    rest = None if (status == 402 or _EMPTY_BALANCE.search(msg)) \
+                        else QUOTA_COOLDOWN_S
+                    retire_key(env, f"quota/balance ({name} {status}): {msg[:200]}", rest)
+                    if active_key_env(self.provider) is not None or \
+                            next_key_return(self.provider) is not None:
+                        continue  # next key (or wait for a resting one), no backoff needed
                     raise QuotaExhaustedError(
                         f"{self.id}: key {env} refused for quota/balance and no fallback key "
                         f"is left ({name} {status}): {msg[:200]}", key_env=env) from None
@@ -337,8 +368,10 @@ class LiteLLMExecutor:
                         is_throttle(name, msg, status):
                     slot.sem.throttled()  # fewer parallel calls on this key from now on
                     if slot.sem.stuck >= STUCK_THROTTLES:
-                        retire_key(env, f"kept refusing at 1 parallel call: {msg[:160]}")
-                        if active_key_env(self.provider) is not None:
+                        retire_key(env, f"kept refusing at 1 parallel call: {msg[:160]}",
+                                   STUCK_COOLDOWN_S)
+                        if active_key_env(self.provider) is not None or \
+                                next_key_return(self.provider) is not None:
                             continue
                         raise QuotaExhaustedError(
                             f"{self.id}: key {env} stopped accepting requests and no "

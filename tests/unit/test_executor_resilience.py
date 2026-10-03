@@ -297,3 +297,31 @@ def test_empty_balance_is_quota_whatever_the_status():
     msg = "litellm.APIError: OpenAIException - Insufficient balance, remaining $0.000000"
     for status in (None, 400, 403, 500):
         assert api_llm.is_quota_error("APIError", msg, status)
+
+
+def test_rate_style_limit_rests_key_then_it_returns(monkeypatch):
+    """A 429 "daily limit reached" rests the key (cooldown) instead of ending its day."""
+    def fn(**kw):
+        if kw["api_key"] == "key-one-xxxxxxxx":
+            e = RateLimitError("Free tier daily limit reached (0/2,000,000 tokens).")
+            e.status_code = 429
+            raise e
+        return _resp("k2")
+
+    api_llm._PRESENT.clear()
+    ex = _ex(monkeypatch, fn, retries=3, extra_key_envs=["K2"])
+    assert ex.run(_task()).text == "k2"
+    st = api_llm.retired_keys()["K1"]
+    assert st.get("until") and st["until"] > time.time()
+    monkeypatch.setattr(api_llm.time, "time", lambda: st["until"] + 1)
+    assert "K1" not in api_llm.retired_keys()  # back in use after the rest
+
+
+def test_all_keys_resting_waits_instead_of_stopping(monkeypatch):
+    clock = {"t": 1000.0}
+    monkeypatch.setattr(api_llm.time, "time", lambda: clock["t"])
+    monkeypatch.setattr(api_llm.time, "sleep", lambda s: clock.__setitem__("t", clock["t"] + s))
+    api_llm._PRESENT.clear()
+    ex = _ex(monkeypatch, lambda **kw: _resp("back"), retries=1)
+    api_llm.retire_key("K1", "limit reached", 120)
+    assert ex.run(_task()).text == "back" and clock["t"] >= 1120
