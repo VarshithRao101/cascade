@@ -8,15 +8,13 @@
 
 from __future__ import annotations
 
-import concurrent.futures as cf
 
 from certcascade.core.types import ExecTask
 from certcascade.evalkit.grading import (
-    _POOL,
-    MATH_TIMEOUT_S,
     _to_float,
     extract_mc,
     extract_numeric,
+    guarded,
 )
 
 
@@ -36,10 +34,7 @@ def _math_equal(a: str, b: str) -> bool:
         pa, pb = parse_answer(a), parse_answer(b)
         return bool(pa and pb and verify(pa, pb, timeout_seconds=None))
 
-    try:
-        return _POOL.submit(work).result(timeout=MATH_TIMEOUT_S)
-    except cf.TimeoutError:
-        return False
+    return guarded(work, False)
 
 
 def _pair(xa, xb, a: str, b: str):

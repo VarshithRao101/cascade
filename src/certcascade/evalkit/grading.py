@@ -10,14 +10,42 @@ Every grader returns (correct, extracted_answer) so the extraction is auditable.
 from __future__ import annotations
 
 import concurrent.futures as cf
+import logging
 import re
+import threading
 
 from certcascade.evalkit.datasets import Item
 from certcascade.executors.sandbox import run_python
 
 _NUM = re.compile(r"-?\$?\d[\d,]*(?:\.\d+)?")
 _POOL = cf.ThreadPoolExecutor(max_workers=2)
+_POOL_LOCK = threading.Lock()
 MATH_TIMEOUT_S = 5.0
+MAX_PARSE_CHARS = 6000  # the final answer sits at the end; huge texts can stall SymPy
+TIMEOUTS = {"count": 0}  # grading/equivalence calls that hit MATH_TIMEOUT_S (auditable)
+# Math-Verify's own timeouts use signals (main thread only), so they are off and we guard
+# every call with a wall-clock limit instead; its "Timeout is disabled" warning is expected.
+for _name in ("math_verify.parser", "math_verify.grader"):
+    logging.getLogger(_name).setLevel(logging.ERROR)
+
+
+def guarded(work, default):
+    """Run `work()` with a MATH_TIMEOUT_S wall-clock limit. A call that times out leaves its
+    thread stuck inside SymPy, so the pool is replaced: otherwise two stuck threads would make
+    every later math grade time out and be silently graded wrong (found 2026-10-03)."""
+    global _POOL
+    with _POOL_LOCK:
+        pool = _POOL
+    fut = pool.submit(work)
+    try:
+        return fut.result(timeout=MATH_TIMEOUT_S)
+    except cf.TimeoutError:
+        with _POOL_LOCK:
+            TIMEOUTS["count"] += 1
+            if _POOL is pool:
+                pool.shutdown(wait=False, cancel_futures=False)
+                _POOL = cf.ThreadPoolExecutor(max_workers=2)
+        return default
 
 
 def _to_float(s: str) -> float | None:
@@ -49,6 +77,7 @@ def parse_answer(text: str):
     is retried as inline math. Found on real labels 2026-10-03 (D-065)."""
     from math_verify import parse
 
+    text = text[-MAX_PARSE_CHARS:]
     r = parse(text, parsing_timeout=None)
     if r:
         return r
@@ -67,10 +96,7 @@ def grade_math_expr(text: str, gold: str) -> tuple[bool, str | None]:
         r = parse_answer(text)
         return bool(verify(g, r, timeout_seconds=None)), (str(r[-1]) if r else None)
 
-    try:
-        return _POOL.submit(work).result(timeout=MATH_TIMEOUT_S)
-    except cf.TimeoutError:
-        return False, "<grading timeout>"
+    return guarded(work, (False, "<grading timeout>"))
 
 
 _MC = [re.compile(p) for p in (
