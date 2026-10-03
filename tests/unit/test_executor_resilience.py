@@ -326,3 +326,20 @@ def test_all_keys_resting_waits_instead_of_stopping(monkeypatch):
     monkeypatch.setattr(api_llm, "MAX_WAIT_FOR_KEY_S", 3600)
     api_llm.retire_key("K1", "limit reached", 120)
     assert ex.run(_task()).text == "back" and clock["t"] >= 1120
+
+
+def test_label_jobs_finish_started_items_then_round_robin():
+    from certcascade.evalkit.datasets import Item
+    from certcascade.evalkit.labels import order_jobs
+
+    def it(i, ds):
+        return Item(id=i, dataset=ds, task_type="math", grading="numeric", question="q", answer="1")
+
+    items = [("train", it(f"g{k}", "gsm8k")) for k in range(3)] + \
+            [("train", it(f"c{k}", "code")) for k in range(2)]
+    jobs = [(s, x, ex) for s, x in items for ex in ("a", "b")]
+    out = order_jobs(jobs, started_items={"g2"})
+    ids = [j[1].id for j in out]
+    assert ids[:2] == ["g2", "g2"]                 # half-done item first, jobs kept together
+    assert ids[2:6] == ["g0", "g0", "c0", "c0"]    # then alternate datasets
+    assert sorted(ids) == sorted(j[1].id for j in jobs)

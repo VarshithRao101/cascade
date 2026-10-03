@@ -61,6 +61,31 @@ def _existing(rt: Runtime) -> set[tuple[str, str]]:
     return {(r[0], r[1]) for r in rows}
 
 
+def order_jobs(jobs: list[tuple[str, Item, str]],
+               started_items: set[str]) -> list[tuple[str, Item, str]]:
+    """Order label jobs so that ANY prefix is a usable, balanced matrix (D-072): first finish
+    items that already have some labels (an item helps calibration only when every executor
+    has answered it), then take items round-robin over (dataset, split), keeping the jobs of
+    one item together. A run cut short by quota then still covers every task family."""
+    by_item: dict[str, list[tuple[str, Item, str]]] = {}
+    for j in jobs:
+        by_item.setdefault(j[1].id, []).append(j)
+    first = [js for iid, js in by_item.items() if iid in started_items]
+    groups: dict[tuple[str, str], list[list[tuple[str, Item, str]]]] = {}
+    for iid, js in by_item.items():
+        if iid not in started_items:
+            groups.setdefault((js[0][1].dataset, js[0][0]), []).append(js)
+    queues = list(groups.values())
+    out = [j for js in first for j in js]
+    i = 0
+    while any(queues):
+        q = queues[i % len(queues)]
+        if q:
+            out.extend(q.pop(0))
+        i += 1
+    return out
+
+
 def collect_labels(rt: Runtime, items: list[tuple[str, Item]], executor_ids: list[str],
                    approve: str | None = None, workers: int = 4,
                    allow_test: bool = False) -> LabelSummary:
@@ -76,7 +101,8 @@ def collect_labels(rt: Runtime, items: list[tuple[str, Item]], executor_ids: lis
                                                     "template_hash": TEMPLATE_HASH})
     pricer = Pricer(rt.cfg.prices)
     have = _existing(rt)
-    jobs = [(s, it, ex) for s, it in items for ex in executor_ids if (it.id, ex) not in have]
+    jobs = order_jobs([(s, it, ex) for s, it in items for ex in executor_ids
+                       if (it.id, ex) not in have], {i for i, _ in have})
     summ = LabelSummary(run_id=rid, planned=len(items) * len(executor_ids),
                         skipped_existing=len(items) * len(executor_ids) - len(jobs))
     lock = threading.Lock()
