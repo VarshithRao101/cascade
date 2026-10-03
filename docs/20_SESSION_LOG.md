@@ -183,3 +183,15 @@ P2 starts on "next".
 - `| head` on a typer/rich command breaks the Windows console writer (OSError 22); not a CASCADE bug.
 
 **Next:** owner: approve real labels (Q19) and register the MCP server (Q28). P8 (Stage B, lab GPU) needs the lab GPU details (Q10) and "next".
+
+## Session 1 (continued) — 2026-10-03 — real API testing on the owner's laptop
+
+**Owner:** testing at home first ("make our system very very strong and test with API calling"), then demonstrate to the HOD, then file; asked whether N5 is the patentable method (yes: N5 core claim, N1 supporting; attorney + professional search needed; keep the HOD demo internal). Approved the pilot and then the full label run; added a second motapis key.
+
+**Real-model findings so far (MEASURED):**
+- gpt-6-astra rejects temperature 0 while reasoning (every call failed) -> per-model sampling settings (D-064); LiteLLM's retry path needed `tenacity`.
+- Math grader false negatives on bare-LaTeX answers -> parse fallback + free `labels-regrade` (D-065; 2 labels fixed).
+- ~40 parallel calls -> provider 429 "Too many requests at once" + 503 for all models; an executor error crashed requests -> concurrency gates, backoff, key pool, serving failover (D-066).
+- Background-job stops in this environment killed only the shell wrapper; orphaned workers kept calling the API. Label jobs now run as separately started processes with recorded PIDs.
+- Pilot accuracy (validation of plumbing, small n): t1a ~94%, t1b ~88%, t2a ~98%, t3a ~95%; grok-4.6 code tasks take 70-85 s each (hidden reasoning ~1.5-2k tokens even with small max_tokens).
+- Scoop re-check (Q26): no direct prior art for N5; GhostPrint (fingerprint spoofing) noted as a threat (docs/04).
