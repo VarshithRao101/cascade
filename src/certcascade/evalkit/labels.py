@@ -63,10 +63,10 @@ def _existing(rt: Runtime) -> set[tuple[str, str]]:
 
 def order_jobs(jobs: list[tuple[str, Item, str]],
                started_items: set[str]) -> list[tuple[str, Item, str]]:
-    """Order label jobs so that ANY prefix is a usable, balanced matrix (D-072): first finish
-    items that already have some labels (an item helps calibration only when every executor
-    has answered it), then take items round-robin over (dataset, split), keeping the jobs of
-    one item together. A run cut short by quota then still covers every task family."""
+    """Order label jobs so that ANY prefix is a usable, balanced matrix (D-072): half-done
+    items (an item helps calibration only when every executor has answered it) alternate with
+    new items taken round-robin over (dataset, split); an item's jobs stay together. A run
+    cut short by quota then still covers every task family and keeps every model busy."""
     by_item: dict[str, list[tuple[str, Item, str]]] = {}
     for j in jobs:
         by_item.setdefault(j[1].id, []).append(j)
@@ -75,14 +75,22 @@ def order_jobs(jobs: list[tuple[str, Item, str]],
     for iid, js in by_item.items():
         if iid not in started_items:
             groups.setdefault((js[0][1].dataset, js[0][0]), []).append(js)
-    queues = list(groups.values())
-    out = [j for js in first for j in js]
-    i = 0
-    while any(queues):
-        q = queues[i % len(queues)]
-        if q:
-            out.extend(q.pop(0))
-        i += 1
+    # Half-done items form one extra queue that is served every other turn: they still finish
+    # early, but the run never hammers a single model (measured: finishing them first sent
+    # all 40 workers to t2a only, which the provider throttled to 7-20 min per call).
+    rr = list(groups.values())
+    out: list[tuple[str, Item, str]] = []
+    i = fi = 0
+    while fi < len(first) or any(rr):
+        if fi < len(first):
+            out.extend(first[fi])
+            fi += 1
+        for _ in range(len(rr)):
+            q = rr[i % len(rr)]
+            i += 1
+            if q:
+                out.extend(q.pop(0))
+                break
     return out
 
 
