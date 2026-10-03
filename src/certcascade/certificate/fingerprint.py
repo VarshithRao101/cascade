@@ -1,7 +1,8 @@
 """N5 change detection, part 1: fingerprints (docs/03 N5 mechanism 2a/2b, docs/08 §7).
 
 Two kinds of executor fingerprint:
-  metadata    what the provider reports (model name, system_fingerprint); free, but blind to
+  metadata    what the provider reports (model name; not the volatile system_fingerprint,
+              D-075); free, but blind to
               a silent substitution behind the same name
   behavioral  hash of the NORMALIZED final answers to a fixed canary set at temperature 0;
               catches silent substitutions that change answers. Costs one small batch of

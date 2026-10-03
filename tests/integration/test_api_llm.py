@@ -44,7 +44,7 @@ def test_fingerprint_tracks_reported_model(server, monkeypatch):
     ex = _exec(server)
     before = ex.fingerprint()
     ex.run(_task("x"))
-    assert ex.fingerprint() != before  # learned reported model + system_fingerprint
+    assert ex.fingerprint() != before  # learned the reported model name (D-075)
 
 
 def test_missing_key_is_clear_error(server, monkeypatch):

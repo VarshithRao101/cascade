@@ -343,3 +343,20 @@ def test_label_jobs_finish_started_items_then_round_robin():
     assert ids[:2] == ["g2", "g2"]                 # half-done item first, jobs kept together
     assert ids[2:6] == ["g0", "g0", "c0", "c0"]    # then alternate datasets
     assert sorted(ids) == sorted(j[1].id for j in jobs)
+
+
+def test_volatile_system_fingerprint_does_not_change_identity(monkeypatch):
+    """D-075: a churning system_fingerprint must not look like a model swap to N5."""
+    fps = iter(["fp_a", "fp_b", "fp_c"])
+
+    def fn(**kw):
+        r = _resp("ok")
+        r.system_fingerprint = next(fps)
+        return r
+
+    ex = _ex(monkeypatch, fn)
+    ex.run(_task())
+    first = ex.fingerprint()
+    ex.run(_task())
+    ex.run(_task())
+    assert ex.fingerprint() == first

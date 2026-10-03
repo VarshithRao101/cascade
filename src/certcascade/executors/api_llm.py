@@ -320,7 +320,12 @@ class LiteLLMExecutor:
         return get_key(env) or self._api_key()  # (pool only holds keys that are present)
 
     def fingerprint(self) -> str:
-        rep = "|".join(f"{k}={v}" for k, v in sorted(self._reported.items()))
+        # The reported model NAME is a stable identity; `system_fingerprint` is not: measured
+        # 2026-10-03, one model name came back with 38 different values (some backends also
+        # billed ~2,000 hidden input tokens). Folding it in would revoke N5 cells on every
+        # request; it stays in each result's provenance (audit trail) and behavioral probes
+        # catch real behavior changes (D-075).
+        rep = "|".join(f"{k}={v}" for k, v in sorted(self._reported.items()) if k != "sysfp")
         return sha(f"{self.provider.kind}|{self.provider.base_url}|{self.sm.model}|{rep}")
 
     def run(self, task: ExecTask) -> ExecResult:
