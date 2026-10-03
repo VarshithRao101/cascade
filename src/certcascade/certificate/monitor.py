@@ -131,8 +131,8 @@ class Monitor:
         return random.Random(int(sha(f"audit|{query_id}", 16), 16)).random() < p
 
     def record_audit(self, s: MonitorState, query_id: str, loss: int, labeler: str,
-                     cost: float, reason: str) -> bool:
-        alarm = update(s, loss, self.epsilon, self.alpha)
+                     cost: float, reason: str, epsilon: float | None = None) -> bool:
+        alarm = update(s, loss, epsilon if epsilon is not None else self.epsilon, self.alpha)
         self.save(s)
         self.db.execute("INSERT INTO audits (ts, cell_id, query_id, label, labeler, cost_usd, "
                         "reason) VALUES (?,?,?,?,?,?,?)",

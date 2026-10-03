@@ -274,3 +274,34 @@ def test_workspace_records_rejected_attempts(rt_d):
     rows = rt.db.query("SELECT trust, parent_ids FROM artifacts WHERE query_id='d54' "
                        "ORDER BY created_at")
     assert [r[0] for r in rows] == ["rejected", "verified"] and rows[1][1] != "[]"
+
+
+def test_eprocess_catches_silent_degradation_and_fails_safe(rt_d):
+    from certcascade.config.schema import MockParams
+    from certcascade.executors.mock import MockExecutor
+
+    class Silent(MockExecutor):  # same name and fingerprint, much worse behavior
+        def __init__(self, orig):
+            super().__init__(orig.id, orig.model, MockParams(skill=0.2, difficulty_slope=0.0))
+            self._fp = orig.fingerprint()
+
+        def fingerprint(self):
+            return self._fp
+
+    rt, policy = rt_d
+    rt.pipeline.monitor.audit_rate = 1.0  # audit everything to make the test fast
+    rt.pipeline.executors["mock-small"] = Silent(rt.pipeline.executors["mock-small"])
+    served_by = []
+    for i in range(200):
+        r = rt.pipeline.handle(TaskRequest(
+            query_id=f"e{i}", source="eval", messages=[Message(role="user", content="q")],
+            meta={"answer": "gold", "difficulty": 1.0}))
+        served_by.append(r.executor_id)
+        if any(e.type == "revoked" for e in rt.trace.events(f"e{i}")):
+            break
+    assert any(e.type == "revoked" for e in rt.trace.events(f"e{i}")), "no alarm"
+    assert i < 150  # detected within the stream
+    after = _ask(rt, "q", 900)
+    assert after.executor_id != "mock-small"  # fail-safe: revoked cell serves no traffic
+    ev = rt.db.query("SELECT kind FROM change_events ORDER BY id DESC LIMIT 1")[0][0]
+    assert ev == "eprocess" and "audit" in r.cost_terms

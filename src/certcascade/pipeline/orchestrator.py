@@ -453,7 +453,8 @@ class Pipeline:
                                  reason="no comparable answer for this task type")
                 return [row]
             loss, labeler = int(not agree), "strong_reference"
-        alarm = self.monitor.record_audit(st, q, loss, labeler, cost, f"p={p:.3f}")
+        alarm = self.monitor.record_audit(st, q, loss, labeler, cost, f"p={p:.3f}",
+                                          epsilon=cell.epsilon)
         self.trace.event(q, "audit", "S11", cell=key.cell_id, label=loss, labeler=labeler,
                          log_k=round(st.log_k, 3), n=st.n, alarm=alarm)
         if alarm:
