@@ -8,6 +8,8 @@ system_fingerprint); behavioral canary probes for N5 arrive in P6.
 
 from __future__ import annotations
 
+import random
+import threading
 import time
 from typing import Any
 
@@ -17,6 +19,30 @@ from certcascade.core.ids import sha
 from certcascade.core.types import ExecResult, ExecTask
 
 DEFAULT_TIMEOUT_S = 120.0
+TRANSIENT = ("RateLimitError", "ServiceUnavailableError", "APIConnectionError",
+             "InternalServerError", "Timeout", "APIError")
+_SEMAPHORES: dict[str, threading.BoundedSemaphore] = {}
+_SEM_LOCK = threading.Lock()
+
+
+def provider_semaphore(provider: ProviderConfig) -> threading.BoundedSemaphore:
+    """One concurrency gate per provider endpoint + key name, shared by every executor of
+    this process (labeling, serving, verifiers)."""
+    key = f"{provider.base_url}|{provider.api_key_env}"
+    with _SEM_LOCK:
+        if key not in _SEMAPHORES:
+            _SEMAPHORES[key] = threading.BoundedSemaphore(provider.max_concurrency)
+        return _SEMAPHORES[key]
+
+
+def _retry_after(e: Exception) -> float | None:
+    resp = getattr(e, "response", None)
+    headers = getattr(resp, "headers", None) or {}
+    try:
+        v = headers.get("retry-after") or headers.get("Retry-After")
+        return float(v) if v else None
+    except (TypeError, ValueError):
+        return None
 
 
 def litellm_model_name(provider: ProviderConfig, model: str) -> str:
@@ -65,7 +91,7 @@ class LiteLLMExecutor:
             max_tokens=task.max_tokens,
             api_base=self.provider.base_url,
             timeout=self.timeout_s,
-            num_retries=self.num_retries,
+            num_retries=0,  # retries are ours: backoff + provider concurrency gate
         )
         if self.temperature is not None:
             kwargs["temperature"] = self.temperature
@@ -75,13 +101,23 @@ class LiteLLMExecutor:
         if key:
             kwargs["api_key"] = key
         t0 = time.perf_counter()
-        try:
-            resp = litellm.completion(**kwargs)
-        except Exception as e:  # provider errors -> escalate/fallback upstream
-            msg = str(e)
-            if key:
-                msg = msg.replace(key, "***")
-            raise ExecutorError(f"{self.id}: {type(e).__name__}: {msg[:300]}") from None
+        gate = provider_semaphore(self.provider)
+        attempts = 1 + max(self.provider.retries, self.num_retries)
+        for attempt in range(attempts):
+            try:
+                with gate:
+                    resp = litellm.completion(**kwargs)
+                break
+            except Exception as e:  # provider errors -> retry if transient, else upstream
+                name = type(e).__name__
+                msg = str(e)
+                if key:
+                    msg = msg.replace(key, "***")
+                if attempt + 1 < attempts and any(t in name for t in TRANSIENT):
+                    wait = _retry_after(e) or self.provider.backoff_s * (2 ** attempt)
+                    time.sleep(min(120.0, wait) * (0.75 + 0.5 * random.random()))
+                    continue
+                raise ExecutorError(f"{self.id}: {name}: {msg[:300]}") from None
         latency = (time.perf_counter() - t0) * 1000
         choice = resp.choices[0]
         usage = getattr(resp, "usage", None)

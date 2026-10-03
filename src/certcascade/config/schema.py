@@ -35,6 +35,11 @@ class ProviderConfig(_Strict):
     kind: Literal["mock", "openai_compatible", "ollama"]
     base_url: str | None = None
     api_key_env: str | None = None  # name of env var / keyring entry, never the value
+    # Provider protection (measured 2026-10-03: motapis answers "Too many requests at once"
+    # and 503 when ~40 calls run in parallel). Limits apply per process.
+    max_concurrency: int = Field(4, ge=1, le=256)
+    retries: int = Field(5, ge=0, le=20)  # on 429 / 5xx / connection errors
+    backoff_s: float = Field(4.0, ge=0.0)  # base of exponential backoff (+ jitter)
 
     @model_validator(mode="after")
     def _needs_url(self) -> ProviderConfig:
