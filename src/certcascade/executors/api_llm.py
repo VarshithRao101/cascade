@@ -25,14 +25,46 @@ _SEMAPHORES: dict[str, threading.BoundedSemaphore] = {}
 _SEM_LOCK = threading.Lock()
 
 
-def provider_semaphore(provider: ProviderConfig) -> threading.BoundedSemaphore:
+def provider_semaphore(provider: ProviderConfig,
+                       key_env: str | None = None) -> threading.BoundedSemaphore:
     """One concurrency gate per provider endpoint + key name, shared by every executor of
     this process (labeling, serving, verifiers)."""
-    key = f"{provider.base_url}|{provider.api_key_env}"
+    key = f"{provider.base_url}|{key_env or provider.api_key_env}"
     with _SEM_LOCK:
         if key not in _SEMAPHORES:
             _SEMAPHORES[key] = threading.BoundedSemaphore(provider.max_concurrency)
         return _SEMAPHORES[key]
+
+
+_RR = {"i": 0}
+
+
+class KeySlot:
+    """Acquire a slot on any key of the provider's pool: first a key with a free slot,
+    else wait on the next key in round-robin order. Use as a context manager."""
+
+    def __init__(self, provider: ProviderConfig) -> None:
+        self.provider = provider
+        self.envs = [e for e in [provider.api_key_env, *provider.extra_key_envs] if e] or [None]
+        self.env: str | None = None
+        self.sem: threading.BoundedSemaphore | None = None
+
+    def __enter__(self) -> KeySlot:
+        sems = [(e, provider_semaphore(self.provider, e)) for e in self.envs]
+        for e, sem in sems:
+            if sem.acquire(blocking=False):
+                self.env, self.sem = e, sem
+                return self
+        with _SEM_LOCK:
+            _RR["i"] = (_RR["i"] + 1) % len(sems)
+            e, sem = sems[_RR["i"]]
+        sem.acquire()
+        self.env, self.sem = e, sem
+        return self
+
+    def __exit__(self, *exc) -> None:
+        if self.sem is not None:
+            self.sem.release()
 
 
 def _retry_after(e: Exception) -> float | None:
@@ -78,6 +110,13 @@ class LiteLLMExecutor:
                 f"needed by submodel {self.id})")
         return key
 
+    def _key_for(self, env: str | None) -> str | None:
+        if not env:
+            return None
+        from certcascade.config.secrets import get_key
+
+        return get_key(env) or self._api_key()  # missing extra key -> primary key
+
     def fingerprint(self) -> str:
         rep = "|".join(f"{k}={v}" for k, v in sorted(self._reported.items()))
         return sha(f"{self.provider.kind}|{self.provider.base_url}|{self.sm.model}|{rep}")
@@ -97,15 +136,16 @@ class LiteLLMExecutor:
             kwargs["temperature"] = self.temperature
         if self.sm.reasoning_effort is not None:
             kwargs["reasoning_effort"] = self.sm.reasoning_effort
-        key = self._api_key()
-        if key:
-            kwargs["api_key"] = key
+        self._api_key()  # fail early with a clear message if the primary key is missing
         t0 = time.perf_counter()
-        gate = provider_semaphore(self.provider)
         attempts = 1 + max(self.provider.retries, self.num_retries)
+        key = None
         for attempt in range(attempts):
             try:
-                with gate:
+                with KeySlot(self.provider) as slot:
+                    key = self._key_for(slot.env)
+                    if key:
+                        kwargs["api_key"] = key
                     resp = litellm.completion(**kwargs)
                 break
             except Exception as e:  # provider errors -> retry if transient, else upstream

@@ -1,0 +1,104 @@
+"""Real-provider hardening (2026-10-03): retries with backoff on 429/5xx, per-key
+concurrency gates, a pool of keys, and no retry on permanent errors."""
+
+import threading
+import time
+from types import SimpleNamespace
+
+import pytest
+
+from certcascade.config.schema import ProviderConfig, SubModelConfig
+from certcascade.core.errors import ExecutorError
+from certcascade.core.types import ExecTask, Message
+from certcascade.executors import api_llm
+from certcascade.executors.api_llm import LiteLLMExecutor
+
+
+class RateLimitError(Exception):
+    pass
+
+
+class BadRequestError(Exception):
+    pass
+
+
+def _resp(text="ok"):
+    return SimpleNamespace(choices=[SimpleNamespace(message=SimpleNamespace(content=text),
+                                                    finish_reason="stop")],
+                           usage=SimpleNamespace(prompt_tokens=3, completion_tokens=1),
+                           model="m", system_fingerprint="")
+
+
+def _ex(monkeypatch, fn, **prov):
+    import litellm
+
+    monkeypatch.setattr(litellm, "completion", fn)
+    monkeypatch.setenv("K1", "key-one-xxxxxxxx")
+    monkeypatch.setenv("K2", "key-two-xxxxxxxx")
+    api_llm._SEMAPHORES.clear()
+    p = ProviderConfig(kind="openai_compatible", base_url="http://x/v1", api_key_env="K1",
+                       backoff_s=0.0, **prov)
+    return LiteLLMExecutor(SubModelConfig(id="m1", provider="p", model="m"), p)
+
+
+def _task():
+    return ExecTask(query_id="q", messages=[Message(role="user", content="hi")])
+
+
+def test_retries_transient_then_succeeds(monkeypatch):
+    calls = []
+
+    def fn(**kw):
+        calls.append(kw["api_key"])
+        if len(calls) < 3:
+            raise RateLimitError("Too many requests at once")
+        return _resp("fine")
+
+    r = _ex(monkeypatch, fn, retries=5).run(_task())
+    assert r.text == "fine" and len(calls) == 3
+
+
+def test_permanent_error_is_not_retried_and_key_is_redacted(monkeypatch):
+    calls = []
+
+    def fn(**kw):
+        calls.append(1)
+        raise BadRequestError(f"bad request for key {kw['api_key']}")
+
+    with pytest.raises(ExecutorError) as e:
+        _ex(monkeypatch, fn, retries=5).run(_task())
+    assert len(calls) == 1 and "key-one" not in str(e.value) and "***" in str(e.value)
+
+
+def test_gives_up_after_retries(monkeypatch):
+    def fn(**kw):
+        raise RateLimitError("still busy")
+
+    with pytest.raises(ExecutorError):
+        _ex(monkeypatch, fn, retries=2).run(_task())
+
+
+def test_concurrency_cap_and_key_pool(monkeypatch):
+    lock = threading.Lock()
+    active = {"K1": 0, "K2": 0}
+    peak = {"K1": 0, "K2": 0}
+    by_key = {"key-one-xxxxxxxx": "K1", "key-two-xxxxxxxx": "K2"}
+
+    def fn(**kw):
+        k = by_key[kw["api_key"]]
+        with lock:
+            active[k] += 1
+            peak[k] = max(peak[k], active[k])
+        time.sleep(0.05)
+        with lock:
+            active[k] -= 1
+        return _resp()
+
+    ex = _ex(monkeypatch, fn, max_concurrency=2, extra_key_envs=["K2"])
+    threads = [threading.Thread(target=ex.run, args=(_task(),)) for _ in range(16)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert peak["K1"] <= 2 and peak["K2"] <= 2  # cap per key
+    assert peak["K1"] >= 1 and peak["K2"] >= 1  # both keys used

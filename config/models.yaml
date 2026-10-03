@@ -6,6 +6,10 @@ providers:
     kind: openai_compatible
     base_url: https://motapis.com/v1
     api_key_env: CASCADE_AGGREGATOR_KEY   # from env var or gitignored .env; never stored here
+    extra_key_envs: [CASCADE_AGGREGATOR_KEY_2]  # second key of the owner (names only)
+    max_concurrency: 4   # per key; motapis refused ~40 parallel calls (2026-10-03)
+    retries: 6
+    backoff_s: 5
 tiers:
   T1:
     submodels:

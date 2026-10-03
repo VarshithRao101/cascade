@@ -37,6 +37,9 @@ class ProviderConfig(_Strict):
     api_key_env: str | None = None  # name of env var / keyring entry, never the value
     # Provider protection (measured 2026-10-03: motapis answers "Too many requests at once"
     # and 503 when ~40 calls run in parallel). Limits apply per process.
+    # Extra keys of the same account/provider (names only). Calls go to whichever key has a
+    # free slot; each key has its own `max_concurrency` gate (D-066).
+    extra_key_envs: list[str] = Field(default_factory=list)
     max_concurrency: int = Field(4, ge=1, le=256)
     retries: int = Field(5, ge=0, le=20)  # on 429 / 5xx / connection errors
     backoff_s: float = Field(4.0, ge=0.0)  # base of exponential backoff (+ jitter)
