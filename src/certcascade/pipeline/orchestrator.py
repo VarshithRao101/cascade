@@ -616,7 +616,15 @@ class Pipeline:
         return True
 
     def _d_components(self):
-        """Lazily load (estimator, calibrated policy) from settings.artifacts_dir."""
+        """Lazily load (estimator, calibrated policy) from settings.artifacts_dir. Guarded by
+        a lock: a background warm-up and the first request must not load twice."""
+        import threading
+
+        lock = self.__dict__.setdefault("_d_lock", threading.Lock())
+        with lock:
+            return self._load_d()
+
+    def _load_d(self):
         if self._d_cache is None:
             from pathlib import Path
 

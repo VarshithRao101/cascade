@@ -136,7 +136,11 @@ def run_stdio(config_dir: str | None = None) -> None:
     logging.basicConfig(stream=sys.stderr, level=logging.WARNING)
     rt = build_runtime(config_dir)
     try:
-        rt.pipeline.warmup()  # load the estimator before the first tool call
+        # Answer the MCP handshake immediately (clients time out on slow starts); the
+        # estimator loads in the background and the first tool call waits only if needed.
+        import threading
+
+        threading.Thread(target=rt.pipeline.warmup, daemon=True, name="warmup").start()
         build_server(rt).run("stdio")
     finally:
         rt.close()
