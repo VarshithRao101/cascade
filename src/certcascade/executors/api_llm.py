@@ -9,12 +9,13 @@ system_fingerprint); behavioral canary probes for N5 arrive in P6.
 from __future__ import annotations
 
 import random
+import re
 import threading
 import time
 from typing import Any
 
 from certcascade.config.schema import ProviderConfig, SubModelConfig
-from certcascade.core.errors import ExecutorError
+from certcascade.core.errors import ExecutorError, QuotaExhaustedError
 from certcascade.core.ids import sha
 from certcascade.core.types import ExecResult, ExecTask
 
@@ -65,6 +66,21 @@ class KeySlot:
     def __exit__(self, *exc) -> None:
         if self.sem is not None:
             self.sem.release()
+
+
+_QUOTA = re.compile(
+    r"quota|insufficient|balance|credit|billing|exceeded your|daily limit|monthly limit|"
+    r"usage limit|limit reached|out of tokens|余额|额度|用量|欠费", re.IGNORECASE)
+
+
+def is_quota_error(name: str, msg: str, status: int | None) -> bool:
+    """Quota/balance exhaustion (not transient throttling). 402 always; 401/403/429 when the
+    message talks about quota, balance, credit or a daily/monthly limit."""
+    if status == 402:
+        return True
+    return bool(_QUOTA.search(msg)) and (status in (None, 401, 403, 429)
+                                         or "RateLimit" in name or "Auth" in name
+                                         or "Permission" in name)
 
 
 def _retry_after(e: Exception) -> float | None:
@@ -153,6 +169,12 @@ class LiteLLMExecutor:
                 msg = str(e)
                 if key:
                     msg = msg.replace(key, "***")
+                status = getattr(e, "status_code", None)
+                if is_quota_error(name, msg, status):
+                    env = slot.env if "slot" in locals() else self.provider.api_key_env
+                    raise QuotaExhaustedError(
+                        f"{self.id}: key {env} refused for quota/balance ({name} "
+                        f"{status}): {msg[:240]}", key_env=env) from None
                 if attempt + 1 < attempts and any(t in name for t in TRANSIENT):
                     wait = _retry_after(e) or self.provider.backoff_s * (2 ** attempt)
                     time.sleep(min(120.0, wait) * (0.75 + 0.5 * random.random()))

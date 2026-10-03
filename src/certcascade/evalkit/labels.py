@@ -14,7 +14,7 @@ import concurrent.futures as cf
 import threading
 from dataclasses import dataclass, field
 
-from certcascade.core.errors import ExecutorError
+from certcascade.core.errors import ExecutorError, QuotaExhaustedError
 from certcascade.core.ids import now_iso
 from certcascade.core.types import CostRow, ExecTask
 from certcascade.evalkit.datasets import Item
@@ -25,6 +25,8 @@ from certcascade.evalkit.prompts import TEMPLATE_HASH, build_messages
 from certcascade.ledger.costs import Pricer
 from certcascade.pipeline.execution import execute_with_guard
 from certcascade.runtime import Runtime
+
+MAX_CONSECUTIVE_FAILURES = 25
 
 
 @dataclass
@@ -37,6 +39,9 @@ class LabelSummary:
     cost_usd: float = 0.0
     accuracy: dict[str, dict[str, float]] = field(default_factory=dict)  # exec -> ds -> acc
     error_samples: list[str] = field(default_factory=list)
+    quota_exhausted: str | None = None  # key env name whose quota ran out
+    circuit_open: bool = False  # stopped after MAX_CONSECUTIVE_FAILURES errors in a row
+    not_started: int = 0  # jobs skipped after the job was aborted
 
 
 def plan_for(rt: Runtime, items: list[tuple[str, Item]], executor_ids: list[str]) -> Estimate:
@@ -76,8 +81,14 @@ def collect_labels(rt: Runtime, items: list[tuple[str, Item]], executor_ids: lis
                         skipped_existing=len(items) * len(executor_ids) - len(jobs))
     lock = threading.Lock()
     store_text = rt.cfg.settings.log_content
+    abort = threading.Event()  # quota exhausted or too many consecutive failures
+    streak = {"fails": 0}
 
     def one(job: tuple[str, Item, str]) -> None:
+        if abort.is_set():
+            with lock:
+                summ.not_started += 1
+            return
         split, it, ex_id = job
         ex = rt.pipeline.executors[ex_id]
         # Mock-only hints (gold + SYNTHETIC difficulty); real executors ignore meta.
@@ -86,12 +97,25 @@ def collect_labels(rt: Runtime, items: list[tuple[str, Item]], executor_ids: lis
                         max_tokens=2048)
         try:
             res, rounds = execute_with_guard(ex, task)
+        except QuotaExhaustedError as e:
+            with lock:
+                summ.errors += 1
+                summ.quota_exhausted = e.key_env or "unknown key"
+                summ.error_samples.append(str(e)[:300])
+            abort.set()  # stop: retrying or continuing only burns requests
+            return
         except ExecutorError as e:
             with lock:
                 summ.errors += 1
+                streak["fails"] += 1
                 if len(summ.error_samples) < 5:
                     summ.error_samples.append(str(e)[:200])
+                if streak["fails"] >= MAX_CONSECUTIVE_FAILURES:
+                    summ.circuit_open = True
+                    abort.set()
             return
+        with lock:
+            streak["fails"] = 0
         ok, extracted = grade(it, res.text)
         costs = [pricer.cost(ex_id, r.tokens_in, r.tokens_out, r.cached_tokens) for r in rounds]
         rt.ledger.write([CostRow(

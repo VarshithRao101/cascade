@@ -102,3 +102,59 @@ def test_concurrency_cap_and_key_pool(monkeypatch):
         t.join()
     assert peak["K1"] <= 2 and peak["K2"] <= 2  # cap per key
     assert peak["K1"] >= 1 and peak["K2"] >= 1  # both keys used
+
+
+@pytest.mark.parametrize("msg,quota", [
+    ("You exceeded your current quota, please check your plan", True),
+    ("insufficient balance for this request", True),
+    ("daily limit reached for this key", True),
+    ("Too many requests at once, slow down", False),
+])
+def test_quota_errors_are_not_retried(monkeypatch, msg, quota):
+    from certcascade.core.errors import QuotaExhaustedError
+
+    calls = []
+
+    def fn(**kw):
+        calls.append(1)
+        if len(calls) < 3 or quota:
+            e = RateLimitError(msg)
+            e.status_code = 429
+            raise e
+        return _resp("fine")
+
+    ex = _ex(monkeypatch, fn, retries=5)
+    if quota:
+        with pytest.raises(QuotaExhaustedError) as e:
+            ex.run(_task())
+        assert len(calls) == 1 and e.value.key_env == "K1"
+    else:
+        assert ex.run(_task()).text == "fine" and len(calls) == 3
+
+
+def test_label_job_stops_on_quota(tmp_path):
+    from certcascade.config.loader import templates_dir
+    from certcascade.core.errors import QuotaExhaustedError
+    from certcascade.evalkit.datasets import Item
+    from certcascade.evalkit.labels import collect_labels
+    from certcascade.runtime import build_runtime
+
+    rt = build_runtime(templates_dir(), db_path=str(tmp_path / "q.db"),
+                       runs_dir=str(tmp_path / "runs"))
+    try:
+        class Broke:
+            id = "mock-small"
+
+            def run(self, task):
+                raise QuotaExhaustedError("quota gone", key_env="KEY_X")
+
+            def fingerprint(self):
+                return "x"
+
+        rt.pipeline.executors["mock-small"] = Broke()
+        items = [("train", Item(id=f"n{i}", dataset="toy", task_type="math", grading="numeric",
+                                question=f"{i}+1?", answer=str(i + 1))) for i in range(50)]
+        s = collect_labels(rt, items, ["mock-small"], workers=1)
+        assert s.quota_exhausted == "KEY_X" and s.errors == 1 and s.not_started == 49
+    finally:
+        rt.close()

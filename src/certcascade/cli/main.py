@@ -122,6 +122,13 @@ def labels(
             raise typer.Exit(2) from None
         typer.echo(f"run {s.run_id}: done={s.done} skipped={s.skipped_existing} "
                    f"errors={s.errors} cost=${s.cost_usd:.4f}")
+        if s.quota_exhausted:
+            typer.echo(f"STOPPED: QUOTA EXHAUSTED on key {s.quota_exhausted}; {s.not_started} "
+                       "jobs not started. Put a new key in .env / keyring, point api_key_env at "
+                       "it, and re-run the same command (finished labels are kept).", err=True)
+        elif s.circuit_open:
+            typer.echo(f"STOPPED: CIRCUIT OPEN after repeated provider failures; "
+                       f"{s.not_started} jobs not started. Re-run later (resumable).", err=True)
         for ex, accs in s.accuracy.items():
             typer.echo(f"  {ex:<16} " + "  ".join(f"{d}={a:.1%}" for d, a in accs.items()))
         for msg in s.error_samples:

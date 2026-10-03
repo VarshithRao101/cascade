@@ -34,10 +34,12 @@ SECRET_PATTERNS = [
 ]
 
 # A NAME containing key/token/secret/password, assigned a 16+ character value that mixes
-# letters and digits. Env-var NAMES such as `api_key_env: CASCADE_AGGREGATOR_KEY` contain
-# no digits, so they never match. Plus the common "sk-" key prefix anywhere.
+# letters and digits. An ALL-CAPS env-var NAME as the value (`api_key_env:
+# CASCADE_AGGREGATOR_KEY_2`) is a name, not a secret, and is skipped. Plus the common "sk-"
+# key prefix anywhere.
 SECRET_CONTENT = re.compile(
     r"(?i)\b[A-Z0-9_]*(?:key|token|secret|passw(?:or)?d)[A-Z0-9_]*\s*[=:]\s*['\"]?"
+    r"(?-i:(?![A-Z][A-Z0-9]*_[A-Z0-9_]*(?![A-Za-z0-9\-./+])))"
     r"(?=[A-Za-z0-9_\-./+]*\d)(?=[A-Za-z0-9_\-./+]*[A-Za-z])[A-Za-z0-9_\-./+]{16,}"
     r"|\bsk-[A-Za-z0-9_\-]{20,}"
 )

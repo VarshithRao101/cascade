@@ -22,6 +22,11 @@ FAKE2 = "Zx9yQ8wR7v" + "T6uS5pO4nM3"
     (f'OPENAI_API_KEY="{FAKE2}"', True),
     ("CASCADE_AGGREGATOR_KEY=", False),
     ("api_key_env: CASCADE_AGGREGATOR_KEY", False),
+    ("    api_key_env: CASCADE_AGGREGATOR_KEY_2   # comment", False),
+    ("extra_key_envs: [CASCADE_AGGREGATOR_KEY_2]", False),
+    (f"CASCADE_AGGREGATOR_KEY_2={FAKE}", True),
+    ("TOKEN=" + "ABCDEFGH" + "12345678abc", True),
+    ("aws_key=" + "AKIAQWERTY" + "1234567890", True),  # all-caps secret, no underscore
     ("token budget is 16 tokens", False),
     ("max_tokens = 1024", False),
     ("prompt_hash=TEMPLATE_HASH", False),
