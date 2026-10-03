@@ -40,7 +40,11 @@ def ask(question: str, config_dir: str | None = None, detailed: bool = False,
         req = TaskRequest(query_id=new_id("q"), source="cli",
                           messages=[Message(role="user", content=question)])
         req.overrides.detailed = detailed
-        resp = rt.pipeline.handle(req)
+        try:
+            resp = rt.pipeline.handle(req)
+        except CascadeError as e:
+            typer.echo(f"error: {e}", err=True)
+            raise typer.Exit(3) from None
     finally:
         rt.close()
     if as_json:

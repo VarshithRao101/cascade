@@ -18,6 +18,7 @@ from certcascade.concise.length_policy import MAX_TOKENS
 from certcascade.concise.style import system_prompt
 from certcascade.config.loader import config_hash
 from certcascade.config.schema import CascadeConfig
+from certcascade.core.errors import ExecutorError
 from certcascade.core.flags import Flags
 from certcascade.core.ids import now_iso, sha
 from certcascade.core.ids import run_id as new_run_id
@@ -310,9 +311,16 @@ class Pipeline:
             meta["length_class"] = length_class
         task = ExecTask(query_id=q, messages=messages, meta=meta,
                         max_tokens=MAX_TOKENS[length_class] if length_class else 1024)
-        result, gen_rows = self._execute_with_guard(
-            rid, req, sm.id, sm.model, task, key,
-            term="failsafe_overhead" if setup == "D" and failsafe else "generation")
+        degraded = False  # provider failure forced another executor: never 'certified'
+        try:
+            result, gen_rows = self._execute_with_guard(
+                rid, req, sm.id, sm.model, task, key,
+                term="failsafe_overhead" if setup == "D" and failsafe else "generation")
+        except ExecutorError as err:
+            result, gen_rows, sm, tier = self._failover(rid, req, task, key, sm.id, err)
+            degraded, entry_idx = True, None  # the certified path did not run
+            if tp is not None:
+                tp = None  # no verify-and-escalate on a failover answer
         rows += gen_rows
         attempts = [[sm.id, result.text, "delivered", None]]  # executor, text, trust, verifier
 
@@ -356,8 +364,15 @@ class Pipeline:
                      escalation=escalations)
             idx = nxt
             tier, sm = self.cfg.models.submodel(tp.executors[idx])
-            result, gen_rows = self._execute_with_guard(rid, req, sm.id, sm.model, task, key,
-                                                        term="escalation")
+            try:
+                result, gen_rows = self._execute_with_guard(rid, req, sm.id, sm.model, task,
+                                                            key, term="escalation")
+            except ExecutorError as err:
+                result, gen_rows, sm, tier = self._failover(rid, req, task, key, sm.id, err)
+                rows += gen_rows
+                attempts.append([sm.id, result.text, "delivered", None])
+                degraded = True
+                break
             rows += gen_rows
             attempts.append([sm.id, result.text, "delivered", None])
         if setup == "D" and sess is not None:
@@ -382,7 +397,7 @@ class Pipeline:
         latency = overhead_ms + sum(r.latency_ms for r in rows
                                     if r.cost_term in ("generation", "escalation"))
         tr.event(q, "ledger.delta", "S11", cost_usd=total_cost, terms=cost_terms)
-        assurance = "certified" if cell.state == "CERTIFIED" else "low"
+        assurance = "certified" if cell.state == "CERTIFIED" and not degraded else "low"
         if result.finish_reason == "length":
             # Guard exhausted: never present a cut-off answer as certified (spec §8).
             assurance = "low"
@@ -649,6 +664,29 @@ class Pipeline:
         return self._d_cache
 
     # --------------------------------------------------------------- helpers
+    def _failover(self, rid, req, task, key, failed: str, err: Exception):
+        """A provider kept failing (after its own retries): try the other executors,
+        stronger ones first, then weaker. The answer is delivered with LOW assurance (its
+        certified path did not run). Raises ExecutorError if every executor fails."""
+        order = [s.id for _, s in self.cfg.models.all_submodels()]
+        i = order.index(failed) if failed in order else len(order) - 1
+        candidates = order[i + 1:] + list(reversed(order[:i]))
+        self.trace.event(task.query_id, "error", "S6", reason=f"{failed} failed: {err}"[:300])
+        last = err
+        for ex_id in candidates:
+            if ex_id not in self.executors:
+                continue
+            tier, sm = self.cfg.models.submodel(ex_id)
+            try:
+                result, rows = self._execute_with_guard(rid, req, sm.id, sm.model, task, key)
+            except ExecutorError as e2:
+                last = e2
+                continue
+            self.trace.event(task.query_id, "failover", "S6", from_executor=failed,
+                             to_executor=ex_id, reason="provider error after retries")
+            return result, rows, sm, tier
+        raise ExecutorError(f"all executors failed; last error: {last}")
+
     def _execute_with_guard(self, rid, req, executor_id, model_name, task, key,
                             term: str = "generation"):
         """Execute with the shared truncation guard; one ledger row per round (docs/06 S6)."""

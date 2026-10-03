@@ -305,3 +305,36 @@ def test_eprocess_catches_silent_degradation_and_fails_safe(rt_d):
     assert after.executor_id != "mock-small"  # fail-safe: revoked cell serves no traffic
     ev = rt.db.query("SELECT kind FROM change_events ORDER BY id DESC LIMIT 1")[0][0]
     assert ev == "eprocess" and "audit" in r.cost_terms
+
+
+class Down:
+    def __init__(self, eid):
+        self.id = eid
+
+    def run(self, task):
+        from certcascade.core.errors import ExecutorError
+
+        raise ExecutorError(f"{self.id}: ServiceUnavailableError: 503")
+
+    def fingerprint(self):
+        return "down"
+
+
+def test_provider_outage_fails_over_with_low_assurance(rt_d):
+    rt, _ = rt_d
+    rt.pipeline.executors["mock-small"] = Down("mock-small")
+    r = _ask(rt, "q", 60)
+    assert r.executor_id != "mock-small" and r.assurance == "low"
+    assert any(e.type == "failover" for e in rt.trace.events("d60"))
+
+
+def test_total_outage_raises_clean_error(rt_d):
+    import pytest as _pytest
+
+    from certcascade.core.errors import CascadeError
+
+    rt, _ = rt_d
+    for e in list(rt.pipeline.executors):
+        rt.pipeline.executors[e] = Down(e)
+    with _pytest.raises(CascadeError, match="all executors failed"):
+        _ask(rt, "q", 61)

@@ -110,3 +110,25 @@ def test_foreign_artifacts_are_ignored(tmp_path):
         assert json.loads((art / "policy.json").read_text())["tasks"]  # untouched
     finally:
         rt.close()
+
+
+def test_outage_returns_503_not_traceback(world):
+    from certcascade.core.errors import ExecutorError
+
+    rt, c, _ = world
+
+    class Down:
+        def __init__(self, eid):
+            self.id = eid
+
+        def run(self, task):
+            raise ExecutorError("503")
+
+        def fingerprint(self):
+            return "x"
+
+    for e in list(rt.pipeline.executors):
+        rt.pipeline.executors[e] = Down(e)
+    r = c.post("/v1/chat/completions", json={"model": "cascade",
+                                              "messages": [{"role": "user", "content": "hi you"}]})
+    assert r.status_code == 503 and "all executors failed" in r.json()["detail"]

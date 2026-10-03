@@ -21,6 +21,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 from certcascade import __version__
+from certcascade.core.errors import CascadeError
 from certcascade.core.ids import new_id
 from certcascade.core.types import Message, Overrides, TaskRequest
 from certcascade.ledger.report import run_summary, serving_overview
@@ -81,7 +82,10 @@ def create_app(rt: Runtime) -> FastAPI:
                                 task_hint=ext.task_hint),  # type: ignore[arg-type]
             meta=req.metadata or {},
         )
-        resp = rt.pipeline.handle(task)
+        try:
+            resp = rt.pipeline.handle(task)
+        except CascadeError as e:  # every executor failed (provider outage): clean 503
+            raise HTTPException(status_code=503, detail=str(e)[:500]) from None
         created = int(time.time())
         cascade_obj = {
             "assurance": resp.assurance, "certificate": resp.certificate.model_dump(),
