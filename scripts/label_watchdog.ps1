@@ -10,7 +10,12 @@ $log = Join-Path $root "runs\watchdog.log"
 $py = Join-Path $root ".venv\Scripts\python.exe"
 $lastRestart = Get-Date
 
-function Write-Log($m) { "$(Get-Date -Format s) $m" | Add-Content -Path $log -Encoding utf8 }
+function Write-Log($m) {
+    # a reader may hold the file briefly: retry instead of losing the line
+    for ($k = 0; $k -lt 10; $k++) {
+        try { [IO.File]::AppendAllText($log, "$(Get-Date -Format s) $m`r`n"); return } catch { Start-Sleep -Milliseconds 500 }
+    }
+}
 
 function Get-Rate {
     $out = "" | & $py (Join-Path $root "scripts\label_rate.py") 2>$null  # stdin closed: never waits
