@@ -11,7 +11,10 @@ providers:
     api_key_env: CASCADE_AGGREGATOR_KEY_4   # from env var or gitignored .env; never stored here
     extra_key_envs: [CASCADE_AGGREGATOR_KEY_5, CASCADE_AGGREGATOR_KEY_6, CASCADE_AGGREGATOR_KEY_7,
                      CASCADE_AGGREGATOR_KEY_8, CASCADE_AGGREGATOR_KEY_9, CASCADE_AGGREGATOR_KEY_10,
-                     CASCADE_AGGREGATOR_KEY_11, CASCADE_AGGREGATOR_KEY_12]
+                     CASCADE_AGGREGATOR_KEY_11, CASCADE_AGGREGATOR_KEY_12, CASCADE_AGGREGATOR_KEY_13,
+                     CASCADE_AGGREGATOR_KEY_14, CASCADE_AGGREGATOR_KEY_15, CASCADE_AGGREGATOR_KEY_16,
+                     CASCADE_AGGREGATOR_KEY_17, CASCADE_AGGREGATOR_KEY_18, CASCADE_AGGREGATOR_KEY_19,
+                     CASCADE_AGGREGATOR_KEY_20]
     fallback_key_envs: []
     max_concurrency: 8   # per key; motapis refused ~40 parallel calls (2026-10-03)
     retries: 6
