@@ -360,3 +360,18 @@ def test_volatile_system_fingerprint_does_not_change_identity(monkeypatch):
     ex.run(_task())
     ex.run(_task())
     assert ex.fingerprint() == first
+
+
+def test_label_jobs_put_certification_splits_before_train():
+    from certcascade.evalkit.datasets import Item
+    from certcascade.evalkit.labels import order_jobs
+
+    def it(i):
+        return Item(id=i, dataset="gsm8k", task_type="math", grading="numeric", question="q",
+                    answer="1")
+
+    items = [("train", it("tr1")), ("train", it("tr2")), ("calibration", it("c1")),
+             ("audit", it("a1"))]
+    jobs = [(s, x, "a") for s, x in items]
+    ids = [j[1].id for j in order_jobs(jobs, started_items=set())]
+    assert set(ids[:2]) == {"c1", "a1"} and set(ids[2:]) == {"tr1", "tr2"}

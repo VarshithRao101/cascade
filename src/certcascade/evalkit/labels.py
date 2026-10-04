@@ -78,10 +78,19 @@ def order_jobs(jobs: list[tuple[str, Item, str]],
     # Half-done items form one extra queue that is served every other turn: they still finish
     # early, but the run never hammers a single model (measured: finishing them first sent
     # all 40 workers to t2a only, which the provider throttled to 7-20 min per call).
-    rr = list(groups.values())
+    # Certification data first (D-078): calibration/audit/validation items are round-robined
+    # before any train item, so a run cut short still certifies every family; train items
+    # (estimator only) follow.
+    rank = {"calibration": 0, "validation": 1, "audit": 2}
+    tiers = [[q for (ds, sp), q in groups.items() if (rank.get(sp, 3) < 3) == (t == 0)]
+             for t in (0, 1)]
+    rr = tiers[0] or tiers[1]
+    rest = tiers[1] if tiers[0] else []
     out: list[tuple[str, Item, str]] = []
     i = fi = 0
-    while fi < len(first) or any(rr):
+    while fi < len(first) or any(rr) or any(rest):
+        if not any(rr) and any(rest):
+            rr, rest, i = rest, [], 0
         if fi < len(first):
             out.extend(first[fi])
             fi += 1
