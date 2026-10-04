@@ -5,14 +5,11 @@ providers:
   motapis:
     kind: openai_compatible
     base_url: https://motapis.com/v1
-    # Owner 2026-10-04: active keys only (keys 1-5 spent their monthly free quota, 6-7 were
-    # banned; all removed from .env). Keys 13-20 are picked up when added. Each key has its own
-    # gate; a rate-style limit rests a key 30 min; spent/banned retires it. D-070/D-071/D-081.
-    api_key_env: CASCADE_AGGREGATOR_KEY_8   # from env var or gitignored .env; never stored here
-    extra_key_envs: [CASCADE_AGGREGATOR_KEY_9, CASCADE_AGGREGATOR_KEY_10, CASCADE_AGGREGATOR_KEY_11,
-                     CASCADE_AGGREGATOR_KEY_12, CASCADE_AGGREGATOR_KEY_13, CASCADE_AGGREGATOR_KEY_14,
-                     CASCADE_AGGREGATOR_KEY_15, CASCADE_AGGREGATOR_KEY_16, CASCADE_AGGREGATOR_KEY_17,
-                     CASCADE_AGGREGATOR_KEY_18, CASCADE_AGGREGATOR_KEY_19, CASCADE_AGGREGATOR_KEY_20]
+    # Owner 2026-10-04 evening: keys 10 and 13 only (keys 1-5 spent their monthly free quota;
+    # 6, 7, 8, 9, 11, 12, 14 were banned by MotAPI and removed from .env). Each key has its own
+    # gate; the 2M/day limit rests a key; spent/banned retires it. D-070/D-071/D-081.
+    api_key_env: CASCADE_AGGREGATOR_KEY_10   # from env var or gitignored .env; never stored here
+    extra_key_envs: [CASCADE_AGGREGATOR_KEY_13]
     fallback_key_envs: []
     max_concurrency: 8   # per key; motapis refused ~40 parallel calls (2026-10-03)
     retries: 6
