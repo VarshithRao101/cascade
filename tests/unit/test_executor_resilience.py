@@ -392,3 +392,10 @@ def test_gate_recovers_with_time_and_ignores_server_errors(monkeypatch):
     assert g.limit == 1
     clock["t"] += 3 * g.RECOVER_S + 1
     assert g.try_acquire() and g.limit == 4
+
+
+def test_monthly_free_quota_is_out_for_the_day():
+    msg = ("RateLimitError: Free quota used up. Add $2 at https://motapis.com to unlock 2M "
+           "tokens/day now, or wait for the 1st.")
+    assert api_llm.is_quota_error("RateLimitError", msg, 429)
+    assert api_llm._EMPTY_BALANCE.search(msg)

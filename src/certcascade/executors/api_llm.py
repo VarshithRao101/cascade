@@ -266,7 +266,8 @@ _RETRYABLE = re.compile(
 
 # An empty account is never transient, whatever status/exception the gateway wraps it in
 # (motapis 2026-10-03: "APIError ... Insufficient balance, remaining $0.000000").
-_EMPTY_BALANCE = re.compile(r"insufficient balance|remaining \$0(\.0+)?\b", re.IGNORECASE)
+_EMPTY_BALANCE = re.compile(r"insufficient balance|remaining \$0(\.0+)?\b|quota used up|"
+                            r"wait for the 1st", re.IGNORECASE)  # incl. spent monthly free quota
 
 
 def is_quota_error(name: str, msg: str, status: int | None) -> bool:
