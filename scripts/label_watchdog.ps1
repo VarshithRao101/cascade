@@ -13,10 +13,7 @@ $lastRestart = Get-Date
 function Write-Log($m) { "$(Get-Date -Format s) $m" | Add-Content -Path $log -Encoding utf8 }
 
 function Get-Rate {
-    $code = "import sqlite3; c=sqlite3.connect('runs/cascade.db'); " +
-            "print(c.execute(""select count(*) from labels where ts > strftime('%Y-%m-%dT%H:%M:%S','now','-10 minutes')"").fetchone()[0], " +
-            "c.execute(""select count(*) from labels where executor_id like 't%'"").fetchone()[0])"
-    $out = & $py -c $code 2>$null
+    $out = "" | & $py (Join-Path $root "scripts\label_rate.py") 2>$null  # stdin closed: never waits
     if (-not $out) { return @(-1, -1) }
     $p = "$out".Trim().Split(" ")
     return @([int]$p[0], [int]$p[1])
