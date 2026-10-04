@@ -214,8 +214,11 @@ def evaluate_n1(rt: Runtime, est: DifficultyEstimator, policy: CalibratedPolicy,
         for fam, members in families.items():
             fam_cal = [p for p in cal_pts if p.task_type in members]
             out["A"][fam] = None  # strong-only
-            out["D-lite"][fam] = d_lite.tasks[fam]
-            out["N1"][fam] = n1.tasks[fam]
+            # A re-split can pool families differently (pooling depends on the calibration
+            # size), so a family may be missing from a refit: serve it strong-only, the
+            # conservative fallback the router itself uses for uncalibrated families.
+            out["D-lite"][fam] = d_lite.tasks.get(fam)
+            out["N1"][fam] = n1.tasks.get(fam)
             out["naive"][fam] = naive_policy(fam, ex, cfg.verifiers.pairing, max_esc)
             b, f = rates.get(fam, ({}, {}))
             out["global-beta"][fam] = global_beta_policy(
