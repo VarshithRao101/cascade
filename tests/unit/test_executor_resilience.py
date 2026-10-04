@@ -375,3 +375,20 @@ def test_label_jobs_put_certification_splits_before_train():
     jobs = [(s, x, "a") for s, x in items]
     ids = [j[1].id for j in order_jobs(jobs, started_items=set())]
     assert set(ids[:2]) == {"c1", "a1"} and set(ids[2:]) == {"tr1", "tr2"}
+
+
+
+def test_gate_recovers_with_time_and_ignores_server_errors(monkeypatch):
+    """D-079: server errors do not shrink the gate; the limit also grows back with quiet time."""
+    assert not api_llm.is_throttle("APIError", "Error code: 524 - timeout. Please retry.", 524)
+    assert not api_llm.is_throttle("APIError", "The AI provider returned an unexpected error. "
+                                   "Please retry.", 500)
+    assert api_llm.is_throttle("RateLimitError", "Too many requests at once", 429)
+    clock = {"t": 1000.0}
+    monkeypatch.setattr(api_llm.time, "monotonic", lambda: clock["t"])
+    g = api_llm.AdaptiveGate(8)
+    for _ in range(3):
+        g.throttled()
+    assert g.limit == 1
+    clock["t"] += 3 * g.RECOVER_S + 1
+    assert g.try_acquire() and g.limit == 4

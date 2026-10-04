@@ -29,11 +29,15 @@ TRANSIENT = ("RateLimitError", "ServiceUnavailableError", "APIConnectionError",
              "InternalServerError", "Timeout", "APIError")
 class AdaptiveGate:
     """Concurrency gate whose limit adapts to the provider (AIMD): a throttling response
-    halves the limit (down to 1); every `GROW_AFTER` successes add 1 back (up to the
-    configured `max_concurrency`). Free-tier keys allow fewer parallel calls as they approach
-    their daily limit (measured on motapis 2026-10-03), so we slow down instead of failing."""
+    halves the limit (down to 1); every `GROW_AFTER` successes, and every `RECOVER_S` seconds
+    without a throttle, add 1 back (up to the configured `max_concurrency`). Free-tier keys
+    allow fewer parallel calls as they approach their daily limit (measured on motapis
+    2026-10-03), so we slow down instead of failing. Recovery must not depend on successes
+    alone: with 5-minute answers, 20 successes per step left keys at 1 call for hours
+    (2026-10-04, D-079)."""
 
-    GROW_AFTER = 20
+    GROW_AFTER = 4
+    RECOVER_S = 60.0
 
     def __init__(self, max_limit: int) -> None:
         self.max_limit = max_limit
@@ -41,10 +45,20 @@ class AdaptiveGate:
         self.active = 0
         self.ok_streak = 0
         self.stuck = 0  # consecutive throttles while already at one parallel call
+        self.last_change = time.monotonic()
         self.cond = threading.Condition()
+
+    def _recover(self) -> None:
+        """Time-based additive increase (caller holds the lock)."""
+        if self.limit < self.max_limit:
+            steps = int((time.monotonic() - self.last_change) // self.RECOVER_S)
+            if steps > 0:
+                self.limit = min(self.max_limit, self.limit + steps)
+                self.last_change = time.monotonic()
 
     def try_acquire(self) -> bool:
         with self.cond:
+            self._recover()
             if self.active < self.limit:
                 self.active += 1
                 return True
@@ -54,6 +68,7 @@ class AdaptiveGate:
         with self.cond:
             while self.active >= self.limit:
                 self.cond.wait(timeout=5.0)
+                self._recover()
             self.active += 1
 
     def release(self) -> None:
@@ -66,6 +81,7 @@ class AdaptiveGate:
             self.stuck = self.stuck + 1 if self.limit == 1 else 0
             self.limit = max(1, self.limit // 2)
             self.ok_streak = 0
+            self.last_change = time.monotonic()
 
     def succeeded(self) -> None:
         with self.cond:
@@ -74,6 +90,7 @@ class AdaptiveGate:
             if self.ok_streak >= self.GROW_AFTER and self.limit < self.max_limit:
                 self.limit += 1
                 self.ok_streak = 0
+                self.last_change = time.monotonic()
                 self.cond.notify_all()
 
 
@@ -265,8 +282,14 @@ def is_quota_error(name: str, msg: str, status: int | None) -> bool:
                                          or "Permission" in name)
 
 
+_TOO_MANY = re.compile(r"too many requests|rate limit|slow down", re.IGNORECASE)
+
+
 def is_throttle(name: str, msg: str, status: int | None) -> bool:
-    return status == 429 or "RateLimit" in name or bool(_RETRYABLE.search(msg))
+    """Only "you are sending too much" halves the parallel-call limit. Server errors that
+    say "please retry" (5xx, Cloudflare 524 timeouts) are the provider's own trouble: they
+    are retried with backoff but do not shrink the gate (2026-10-04, D-079)."""
+    return status == 429 or "RateLimit" in name or bool(_TOO_MANY.search(msg))
 
 
 def _retry_after(e: Exception) -> float | None:
