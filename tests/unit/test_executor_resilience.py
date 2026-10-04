@@ -399,3 +399,8 @@ def test_monthly_free_quota_is_out_for_the_day():
            "tokens/day now, or wait for the 1st.")
     assert api_llm.is_quota_error("RateLimitError", msg, 429)
     assert api_llm._EMPTY_BALANCE.search(msg)
+
+
+def test_banned_account_is_never_retried():
+    msg = "OpenAIException - User has been banned (request id: x)"
+    assert api_llm.is_quota_error("APIError", msg, 403)
