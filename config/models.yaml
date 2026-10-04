@@ -5,16 +5,14 @@ providers:
   motapis:
     kind: openai_compatible
     base_url: https://motapis.com/v1
-    # Owner 2026-10-04: keys 4-9 (and 10-12 once added to .env) IN PARALLEL; keys 1-3 report
-    # "Free quota used up". Missing keys are skipped. Each key has its own gate; a rate-style
-    # limit rests a key 30 min, an empty balance retires it for the day. D-070/D-071.
-    api_key_env: CASCADE_AGGREGATOR_KEY_4   # from env var or gitignored .env; never stored here
-    extra_key_envs: [CASCADE_AGGREGATOR_KEY_5, CASCADE_AGGREGATOR_KEY_6, CASCADE_AGGREGATOR_KEY_7,
-                     CASCADE_AGGREGATOR_KEY_8, CASCADE_AGGREGATOR_KEY_9, CASCADE_AGGREGATOR_KEY_10,
-                     CASCADE_AGGREGATOR_KEY_11, CASCADE_AGGREGATOR_KEY_12, CASCADE_AGGREGATOR_KEY_13,
-                     CASCADE_AGGREGATOR_KEY_14, CASCADE_AGGREGATOR_KEY_15, CASCADE_AGGREGATOR_KEY_16,
-                     CASCADE_AGGREGATOR_KEY_17, CASCADE_AGGREGATOR_KEY_18, CASCADE_AGGREGATOR_KEY_19,
-                     CASCADE_AGGREGATOR_KEY_20]
+    # Owner 2026-10-04: active keys only (keys 1-5 spent their monthly free quota, 6-7 were
+    # banned; all removed from .env). Keys 13-20 are picked up when added. Each key has its own
+    # gate; a rate-style limit rests a key 30 min; spent/banned retires it. D-070/D-071/D-081.
+    api_key_env: CASCADE_AGGREGATOR_KEY_8   # from env var or gitignored .env; never stored here
+    extra_key_envs: [CASCADE_AGGREGATOR_KEY_9, CASCADE_AGGREGATOR_KEY_10, CASCADE_AGGREGATOR_KEY_11,
+                     CASCADE_AGGREGATOR_KEY_12, CASCADE_AGGREGATOR_KEY_13, CASCADE_AGGREGATOR_KEY_14,
+                     CASCADE_AGGREGATOR_KEY_15, CASCADE_AGGREGATOR_KEY_16, CASCADE_AGGREGATOR_KEY_17,
+                     CASCADE_AGGREGATOR_KEY_18, CASCADE_AGGREGATOR_KEY_19, CASCADE_AGGREGATOR_KEY_20]
     fallback_key_envs: []
     max_concurrency: 8   # per key; motapis refused ~40 parallel calls (2026-10-03)
     retries: 6
