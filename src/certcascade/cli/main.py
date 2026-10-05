@@ -404,6 +404,57 @@ def evaluate_n1_cmd(resplits: int = 20, config_dir: str | None = None) -> None:
         rt.close()
 
 
+@app.command(name="n5-real")
+def n5_real_cmd(swaps: str = "t1a<-t1b,t2a<-t1b,t1b<-t1a,t2a<-t1a",
+                probes_db: str | None = typer.Option(
+                    None, help="database holding real probe runs (default: this world's)"),
+                config_dir: str | None = None) -> None:
+    """N5 on REAL model outputs: silent swaps replayed from the label matrix (free)."""
+    from pathlib import Path
+
+    from certcascade.calibration.n1 import attach_verdicts
+    from certcascade.estimator import DifficultyEstimator
+    from certcascade.estimator.features import Featurizer
+    from certcascade.evalkit.calibrate_run import to_points
+    from certcascade.evalkit.matrix import executor_order, load_matrix, load_verifier_matrix
+    from certcascade.evalkit.n5_real import format_swaps, load_probe_runs, run_swap
+    from certcascade.evalkit.prompts import TEMPLATE_HASH
+    from certcascade.router.policy import CalibratedPolicy
+    from certcascade.runtime import build_runtime
+    from certcascade.storage.db import Database
+
+    rt = build_runtime(config_dir)
+    try:
+        art = Path(rt.cfg.settings.artifacts_dir)
+        feat = Featurizer(art / "embeddings_cache.npz")
+        est = DifficultyEstimator.load(art / "estimator.joblib", feat)
+        pol = CalibratedPolicy.load(art / "policy.json")
+        ex = executor_order(rt.cfg)
+        vm = load_verifier_matrix(rt.db)
+        mats = {sp: load_matrix(rt.db, [sp], ex) for sp in ("train", "calibration", "validation")}
+        items = {x.item.id: x.item for xs in mats.values() for x in xs}
+        pts = {sp: to_points(est, xs) for sp, xs in mats.items()}
+        for p in pts.values():
+            attach_verdicts(p, vm)
+        feat.save()
+        texts = {(r[0], r[1]): r[2] for r in rt.db.query(
+            "SELECT item_id, executor_id, text FROM labels WHERE prompt_hash=? AND sample=0",
+            (TEMPLATE_HASH,))}
+        runs = load_probe_runs(Database(probes_db) if probes_db else rt.db)
+        rows = []
+        for pair in swaps.split(","):
+            old, new = (x.strip() for x in pair.split("<-"))
+            rows.append(run_swap(pol, pts["train"], pts["calibration"], pts["validation"], ex,
+                                 texts, items, runs, old, new))
+        text = format_swaps(rows, pol.meta["epsilon"])
+        out = Path(rt.cfg.settings.runs_dir) / "n5_real_report.md"
+        out.write_text(text + "\n", encoding="utf-8")
+        typer.echo(text)
+        typer.echo(f"saved: {out}")
+    finally:
+        rt.close()
+
+
 @app.command(name="simulate-n1")
 def simulate_n1_cmd(seeds: int = 20, rhos: str = "0,0.5,1", out: str = "runs/n1_sim_report.md",
                     ) -> None:
