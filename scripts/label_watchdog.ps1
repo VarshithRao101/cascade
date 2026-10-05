@@ -24,7 +24,7 @@ function Get-Rate {
     return @([int]$p[0], [int]$p[1])
 }
 
-function Get-Job { @(Get-CimInstance Win32_Process | Where-Object { $_.Name -eq 'pythonw.exe' -and $_.CommandLine -match 'labels --approve' }) }
+function Get-Job { @(Get-CimInstance Win32_Process | Where-Object { $_.Name -like 'python*' -and $_.CommandLine -match 'labels --approve' }) }
 
 function Restart-Labels($why) {
     Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'labels --approve' } |

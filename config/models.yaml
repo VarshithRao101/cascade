@@ -8,7 +8,7 @@ providers:
     # Owner 2026-10-05: a friend's MotAPI account (keys 14, 15). Every earlier key is banned or
     # spent and removed from .env. Banned/spent keys retire at once (D-081). D-070/D-071.
     api_key_env: CASCADE_AGGREGATOR_KEY_14   # from env var or gitignored .env; never stored here
-    extra_key_envs: [CASCADE_AGGREGATOR_KEY_15]
+    extra_key_envs: [CASCADE_AGGREGATOR_KEY_15, CASCADE_AGGREGATOR_KEY_16, CASCADE_AGGREGATOR_KEY_17]
     fallback_key_envs: []
     max_concurrency: 2   # per key; MotAPI free tier: "allows up to 2 requests at the same time" (2026-10-05)
     retries: 6
