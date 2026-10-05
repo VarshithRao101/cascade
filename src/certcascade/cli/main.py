@@ -466,6 +466,53 @@ def n5_real_cmd(swaps: str = "t1a<-t1b,t2a<-t1b,t1b<-t1a,t2a<-t1a",
         rt.close()
 
 
+@app.command()
+def pareto(config_dir: str | None = None) -> None:
+    """Cost-accuracy frontier: RouteLLM-bert threshold sweep vs CASCADE N1 at several eps."""
+    from pathlib import Path
+
+    from certcascade.calibration.n1 import attach_verdicts
+    from certcascade.estimator import DifficultyEstimator
+    from certcascade.estimator.features import Featurizer
+    from certcascade.evalkit.calibrate_run import to_points
+    from certcascade.evalkit.datasets import load_items
+    from certcascade.evalkit.matrix import executor_order, load_matrix, load_verifier_matrix
+    from certcascade.evalkit.pareto import cascade_curve, format_pareto, routellm_curve
+    from certcascade.evalkit.routellm_b import score_items
+    from certcascade.router.policy import CalibratedPolicy
+    from certcascade.runtime import build_runtime
+
+    rt = build_runtime(config_dir)
+    try:
+        art = Path(rt.cfg.settings.artifacts_dir)
+        feat = Featurizer(art / "embeddings_cache.npz")
+        est = DifficultyEstimator.load(art / "estimator.joblib", feat)
+        pol = CalibratedPolicy.load(art / "policy.json")
+        ex = executor_order(rt.cfg)
+        vm = load_verifier_matrix(rt.db)
+        pts = {}
+        for sp in ("train", "calibration", "validation", "audit"):
+            pts[sp] = to_points(est, load_matrix(rt.db, [sp], ex))
+            attach_verdicts(pts[sp], vm)
+        feat.save()
+        price = {e: rt.cfg.prices.models[e].output_per_mtok for e in ex}
+        weak, strong = min(price, key=price.get), ex[-1]
+        names = sorted({it.dataset for it in (x.item for x in load_matrix(
+            rt.db, ["validation"], ex))})
+        scores = {k: v["score"] for k, v in score_items(
+            [it for n in names for it in load_items(n)]).items()}
+        router = routellm_curve(pts["validation"], scores, weak, strong)
+        casc = cascade_curve(pts["train"], pts["calibration"], pts["validation"], pts["audit"],
+                             ex, rt.cfg, pol.estimator_version, delta=pol.meta["delta"])
+        text = format_pareto(router, casc, len(pts["validation"]))
+        out = Path(rt.cfg.settings.runs_dir) / "pareto_report.md"
+        out.write_text(text + "\n", encoding="utf-8")
+        typer.echo(text)
+        typer.echo(f"saved: {out}")
+    finally:
+        rt.close()
+
+
 @app.command(name="simulate-n1")
 def simulate_n1_cmd(seeds: int = 20, rhos: str = "0,0.5,1", out: str = "runs/n1_sim_report.md",
                     ) -> None:
