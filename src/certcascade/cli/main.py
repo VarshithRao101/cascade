@@ -111,7 +111,7 @@ def labels(
     dry_run: bool = typer.Option(False, "--dry-run", help="only print the cost estimate"),
     config_dir: str | None = None,
     detached: bool = typer.Option(False, "--detached",
-                                  help="unattended run: log and ignore Ctrl+C (stop by killing it)"),
+                                  help="unattended: log and ignore Ctrl+C (stop by killing it)"),
 ) -> None:
     """Collect graded answers of every executor (the label matrix). Paid plans need --approve."""
     from certcascade.evalkit.datasets import load_split
