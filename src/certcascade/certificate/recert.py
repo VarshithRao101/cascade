@@ -60,18 +60,13 @@ def equivalent(item: Item, old: str, new: str) -> bool:
         a, b = extract_mc(old), extract_mc(new)
         return a is not None and a == b
     if item.grading == "math_expr":
-        from certcascade.evalkit.grading import _POOL, MATH_TIMEOUT_S
+        from certcascade.evalkit.grading import guarded, parse_answer
 
         def work() -> bool:
-            from certcascade.evalkit.grading import parse_answer
-
             pa, pb = parse_answer(old), parse_answer(new)
             return bool(pa) and str(pa) == str(pb)
 
-        try:
-            return _POOL.submit(work).result(timeout=MATH_TIMEOUT_S)
-        except cf.TimeoutError:
-            return False
+        return guarded(work, False)  # D-074: stuck parses never block later checks
     if item.grading == "code_tests":
         norm = lambda t: "\n".join(x.rstrip() for x in extract_code(t).strip().splitlines())  # noqa: E731
         return norm(old) == norm(new)
