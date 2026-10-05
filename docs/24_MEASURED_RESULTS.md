@@ -79,7 +79,9 @@ Silent swaps replayed from the label matrix (old executor silently serves the ne
 - Benchmarks are easy for today's models: cheapest-only is within ~2 points of strong-only.
 - 366 validation items: accuracy differences of ~1-2 points are within noise.
 - One provider; four models. A second provider (Gemini) is planned.
-- Silent failures (verifier accepted a wrong answer): 2.7% of N1 traffic.
+- Silent failures (verifier accepted a wrong answer): 10 of 366 (2.7%); 8 of them are items the
+  strong model also gets wrong (two cheap models agreeing on a hard item), so escalation could not
+  have helped. True excess over strong-only: 2 of 366 (0.5%).
 - Latency not measured cleanly (every run shared throttled keys).
 - MôtAPI banned the free accounts used for labelling; the remaining 1,437 labels need properly
   obtained access.
