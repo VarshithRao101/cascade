@@ -85,6 +85,21 @@ def data(action: str = typer.Argument("pull", help="pull | status")) -> None:
         typer.echo(f"{name:<14} n={e['n']:<5} {e['sizes']}  license: {e['license']}")
 
 
+def _ignore_ctrl_c() -> None:
+    """Unattended batch jobs were being killed by stray console Ctrl+C events of unknown origin
+    (stderr showed only "^C"). Log each one with a timestamp and keep running."""
+    import signal
+    from datetime import datetime
+
+    def _log(signum, frame) -> None:  # noqa: ARG001
+        print(f"[cascade] ignored Ctrl+C at {datetime.now().isoformat(timespec='seconds')}",
+              file=sys.stderr, flush=True)
+
+    signal.signal(signal.SIGINT, _log)
+    if hasattr(signal, "SIGBREAK"):
+        signal.signal(signal.SIGBREAK, _log)
+
+
 @app.command()
 def labels(
     datasets: str = "gsm8k,math500,mmlu_pro,humanevalplus,mbppplus",
@@ -95,11 +110,15 @@ def labels(
     approve: str | None = typer.Option(None, help="approval code printed by the dry run"),
     dry_run: bool = typer.Option(False, "--dry-run", help="only print the cost estimate"),
     config_dir: str | None = None,
+    detached: bool = typer.Option(False, "--detached",
+                                  help="unattended run: log and ignore Ctrl+C (stop by killing it)"),
 ) -> None:
     """Collect graded answers of every executor (the label matrix). Paid plans need --approve."""
     from certcascade.evalkit.datasets import load_split
     from certcascade.executors.api_llm import set_key_wait
 
+    if detached:
+        _ignore_ctrl_c()
     set_key_wait(2 * 3600)  # batch job: pause while every key rests, instead of stopping
     from certcascade.evalkit.estimate import ApprovalRequired
     from certcascade.evalkit.labels import collect_labels, plan_for

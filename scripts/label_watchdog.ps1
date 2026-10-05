@@ -30,7 +30,7 @@ function Restart-Labels($why) {
     Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'labels --approve' } |
         ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     Start-Sleep -Seconds 3
-    $cmd = "cmd.exe /c cd /d `"$root`" && .venv\Scripts\cascade.exe labels --approve $Approve --workers $Workers >> runs\full_labels.log 2>> runs\full_labels.err"
+    $cmd = "cmd.exe /c cd /d `"$root`" && .venv\Scripts\cascade.exe labels --approve $Approve --workers $Workers --detached >> runs\full_labels.log 2>> runs\full_labels.err"
     $r = Invoke-CimMethod -ClassName Win32_Process -MethodName Create -Arguments @{CommandLine = $cmd; CurrentDirectory = $root}
     Set-Content -Path (Join-Path $root "runs\full_labels.pids") -Value $r.ProcessId -Encoding ascii
     $script:lastRestart = Get-Date
