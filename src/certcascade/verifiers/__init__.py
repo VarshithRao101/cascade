@@ -18,6 +18,8 @@ def build_verifiers(cfg: CascadeConfig, executors: dict[str, Executor] | None = 
     pricer = pricer or Pricer(cfg.prices)
     out: dict[str, Verifier] = {}
     for v in cfg.verifiers.verifiers:
+        if v.kind == "all":
+            continue  # built below, from its members
         if v.kind == "mock":
             out[v.id] = MockVerifier(v.id, v.false_accept, v.false_reject,
                                      v.false_accept_by_executor, v.difficulty_corr)
@@ -46,6 +48,11 @@ def build_verifiers(cfg: CascadeConfig, executors: dict[str, Executor] | None = 
             out[v.id] = JudgeVerifier(v.id, judge_model, pricer, v.max_tokens)
         else:
             raise ConfigError(f"verifier kind '{v.kind}' is not implemented ({v.id})")
+    for v in cfg.verifiers.verifiers:
+        if v.kind == "all":
+            from certcascade.verifiers.composite import AllVerifier
+
+            out[v.id] = AllVerifier(v.id, [out[m] for m in v.members])
     return out
 
 
@@ -57,4 +64,7 @@ def verifier_family(cfg: CascadeConfig, verifier_id: str) -> str:
         return cfg.models.submodel(v.executor)[1].family
     if v.kind == "judge":
         return v.family
+    if v.kind == "all":  # inherits the first model family among its members
+        fams = [verifier_family(cfg, m) for m in v.members]
+        return next((f for f in fams if f != "tool"), "tool")
     return "tool"

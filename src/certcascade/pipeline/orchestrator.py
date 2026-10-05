@@ -461,8 +461,10 @@ class Pipeline:
             ok_s = mock_is_correct(ref.text, str(gold))
             loss, labeler = int(not ok_d and ok_s), "ground_truth"
         else:
+            from certcascade.verifiers.answers import question_of
+
             agree = answers_agree(str(task.meta.get("task_type", "other")), result.text,
-                                  ref.text)
+                                  ref.text, question_of(task))
             if agree is None:
                 self.trace.event(q, "audit", "S11", cell=key.cell_id, label=None,
                                  reason="no comparable answer for this task type")

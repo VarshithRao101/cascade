@@ -2,12 +2,21 @@
 #   vis-tests     the prompt's visible examples, run against the answer's code (sandboxed)
 #   arith         SymPy re-computation of every stated arithmetic step
 #   agree-*       a second independent solve by another executor; pass iff answers agree
+#                 (code: both programs give identical results on the prompt's example
+#                 calls and mutated versions of them, D-082)
 #   judge-sonnet  LLM judge (different family from every tier); priced under its id
 verifiers:
   - {id: vis-tests, kind: code_tests, timeout_s: 10}
   - {id: arith, kind: sympy}
   - {id: agree-t1a, kind: agreement, executor: t1a, max_tokens: 2048}
   - {id: agree-t1b, kind: agreement, executor: t1b, max_tokens: 2048}
+  # Composites (D-082): pass only if every member passes. Free to label (derived from the
+  # members' stored verdicts); N1 pairs one only where the stricter check certifies cheaper.
+  - {id: all-a1-b1, kind: all, members: [agree-t1a, agree-t1b]}
+  - {id: all-a1-ar, kind: all, members: [agree-t1a, arith]}
+  - {id: all-b1-ar, kind: all, members: [agree-t1b, arith]}
+  - {id: all-a1-vis, kind: all, members: [agree-t1a, vis-tests]}
+  - {id: all-b1-vis, kind: all, members: [agree-t1b, vis-tests]}
   - {id: judge-sonnet, kind: judge, provider: motapis, model: claude-sonnet-5-5,
      family: anthropic, max_tokens: 512}
 # Fixed pairing (naive baseline / n1.pairing=false). With pairing on, calibration chooses

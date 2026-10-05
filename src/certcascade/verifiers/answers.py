@@ -45,7 +45,7 @@ def _pair(xa, xb, a: str, b: str):
     return "cmp"
 
 
-def answers_agree(task_type: str, a: str, b: str) -> bool | None:
+def answers_agree(task_type: str, a: str, b: str, question: str | None = None) -> bool | None:
     if task_type == "math":
         if "boxed" in a and "boxed" in b:
             return _math_equal(a, b)
@@ -59,4 +59,8 @@ def answers_agree(task_type: str, a: str, b: str) -> bool | None:
         la, lb = extract_mc(a), extract_mc(b)
         r = _pair(la, lb, a, b)
         return (la == lb) if r == "cmp" else r
+    if task_type == "code" and question:
+        from certcascade.verifiers.code_agree import code_agree
+
+        return code_agree(question, a, b)  # differential testing (D-082)
     return None

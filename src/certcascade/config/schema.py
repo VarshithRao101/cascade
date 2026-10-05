@@ -170,7 +170,8 @@ class PolicyConfig(_Strict):
 # ---------- verifiers.yaml ----------
 class VerifierConfig(_Strict):
     id: str
-    kind: Literal["mock", "rule", "sympy", "code_tests", "retrieval", "agreement", "judge"]
+    kind: Literal["mock", "rule", "sympy", "code_tests", "retrieval", "agreement", "judge",
+                  "all"]
     false_accept: float = Field(0.1, ge=0.0, le=1.0)  # mock only: blind spot β
     false_reject: float = Field(0.05, ge=0.0, le=1.0)  # mock only: φ
     # mock only: β per generator (tier-conditional blind spot, "Cheap Verifiers" C4) and how
@@ -178,6 +179,7 @@ class VerifierConfig(_Strict):
     false_accept_by_executor: dict[str, float] = Field(default_factory=dict)
     difficulty_corr: float = Field(0.0, ge=0.0, le=1.0)
     executor: str | None = None  # agreement: the submodel that solves a second time
+    members: list[str] = Field(default_factory=list)  # all: passes iff every member passes
     provider: str | None = None  # judge: provider + model (from config, never hardcoded)
     model: str | None = None
     family: str = "unknown"  # model family of the judge (pairing prefers a different one)
@@ -190,6 +192,8 @@ class VerifierConfig(_Strict):
             raise ValueError(f"verifier {self.id}: kind 'agreement' needs 'executor'")
         if self.kind == "judge" and not (self.provider and self.model):
             raise ValueError(f"verifier {self.id}: kind 'judge' needs 'provider' and 'model'")
+        if self.kind == "all" and len(self.members) < 2:
+            raise ValueError(f"verifier {self.id}: kind 'all' needs at least two members")
         return self
 
 
@@ -200,6 +204,12 @@ class VerifiersConfig(_Strict):
     @model_validator(mode="after")
     def _check_pairing(self) -> VerifiersConfig:
         ids = {v.id for v in self.verifiers}
+        kinds = {v.id: v.kind for v in self.verifiers}
+        for v in self.verifiers:
+            for m in v.members:
+                if m not in ids or kinds[m] == "all":
+                    raise ValueError(f"verifier {v.id}: member '{m}' must be a configured, "
+                                     "non-composite verifier")
         for sm, vid in self.pairing.items():
             if vid not in ids:
                 raise ValueError(f"pairing {sm} -> unknown verifier '{vid}'")

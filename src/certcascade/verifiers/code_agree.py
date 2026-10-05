@@ -39,9 +39,9 @@ def _example_calls(question: str) -> list[ast.Call]:
             continue
         for node in ast.walk(tree):
             if (isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
-                    and (not names or node.func.id in names)):
-                if all(_literal(a) for a in node.args) and not node.keywords:
-                    calls.append(node)
+                    and (not names or node.func.id in names)
+                    and all(_literal(a) for a in node.args) and not node.keywords):
+                calls.append(node)
     return calls
 
 

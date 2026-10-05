@@ -26,7 +26,7 @@ class AgreementVerifier:
 
     def verify(self, task: ExecTask, result: ExecResult) -> VerifierResult:
         task_type = str(task.meta.get("task_type", "other"))
-        if task_type not in ("math", "factual"):
+        if task_type not in ("math", "factual", "code"):
             return VerifierResult(verifier_id=self.id, passed=False, applicable=False,
                                   evidence={"reason": f"no answer comparison for {task_type}"})
         t0 = time.perf_counter()
@@ -35,7 +35,9 @@ class AgreementVerifier:
             "max_tokens": max(task.max_tokens, self.max_tokens)}))
         cost = self.pricer.cost(self.partner.id, second.tokens_in, second.tokens_out,
                                 second.cached_tokens)
-        agree = answers_agree(task_type, result.text, second.text)
+        from certcascade.verifiers.answers import question_of
+
+        agree = answers_agree(task_type, result.text, second.text, question_of(task))
         return VerifierResult(
             verifier_id=self.id, passed=bool(agree), applicable=agree is not None,
             cost_usd=cost, tokens_in=second.tokens_in, tokens_out=second.tokens_out,

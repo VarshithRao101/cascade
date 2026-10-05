@@ -108,6 +108,8 @@ def collect_verifier_labels(rt: Runtime, splits: list[str], verifier_ids: list[s
     have = _existing(rt)
     jobs: list[tuple[_Label, str]] = []
     skipped = 0
+    composites = [vid for vid in vids if vcfg[vid].kind == "all"]
+    vids = [vid for vid in vids if vcfg[vid].kind != "all"]
     for lab in labeled:
         for vid in vids:
             v = vcfg[vid]
@@ -139,7 +141,8 @@ def collect_verifier_labels(rt: Runtime, splits: list[str], verifier_ids: list[s
                 partner = answers.get((lab.item.id, v.executor))
                 if partner is None:
                     return
-                agree = answers_agree(task_type, lab.text, partner.text)
+                agree = answers_agree(task_type, lab.text, partner.text,
+                                      lab.item.question)
                 vr = VerifierResult(verifier_id=vid, passed=bool(agree),
                                     applicable=agree is not None, cost_usd=partner.cost,
                                     tokens_in=partner.tokens_in, tokens_out=partner.tokens_out)
@@ -179,6 +182,8 @@ def collect_verifier_labels(rt: Runtime, splits: list[str], verifier_ids: list[s
         list(pool.map(one, jobs))
     with lock:
         _flush(rt, rows)
+    if composites:  # free: derived from the members' stored verdicts (D-082)
+        summ.done += derive_composites(rt, composites, summ.run_id)
     rt.pipeline.finish_run()
     for r in rt.db.query(
             "SELECT v.verifier_id, l.correct, AVG(v.passed) FROM verifier_labels v "
@@ -187,6 +192,30 @@ def collect_verifier_labels(rt: Runtime, splits: list[str], verifier_ids: list[s
             "AND l.sample=0 GROUP BY v.verifier_id, l.correct"):
         summ.pass_rates.setdefault(r[0], {})["right" if r[1] else "wrong"] = float(r[2])
     return est, summ
+
+
+def derive_composites(rt: Runtime, composite_ids: list[str], run_id: str | None) -> int:
+    """Store `all` verdicts computed from the members' rows (no model calls). A composite
+    row exists only where every member has a row (e.g. agreement never checks its own
+    partner's answers)."""
+    from certcascade.verifiers.composite import combine
+
+    vcfg = {v.id: v for v in rt.cfg.verifiers.verifiers}
+    have: dict[tuple[str, str], dict[str, tuple[int, int, float]]] = {}
+    for r in rt.db.query("SELECT item_id, executor_id, verifier_id, applicable, passed, "
+                         "cost_usd FROM verifier_labels WHERE prompt_hash=?",
+                         (TEMPLATE_HASH,)):
+        have.setdefault((r[0], r[1]), {})[r[2]] = (int(r[3]), int(r[4]), float(r[5]))
+    rows: list[tuple] = []
+    for cid in composite_ids:
+        members = vcfg[cid].members
+        for (item, ex), row in have.items():
+            if all(m in row for m in members):
+                a, p, c = combine([row[m] for m in members])
+                rows.append((item, ex, cid, TEMPLATE_HASH, a, p, c, 0, 0, 0.0, run_id,
+                             now_iso()))
+    _flush(rt, rows)
+    return len(rows)
 
 
 def _flush(rt: Runtime, rows: list[tuple]) -> None:
