@@ -37,6 +37,7 @@ Last updated: 2026-10-02. Every doc has one owner topic. When something changes,
 | 21 | [21_ENGINEERING_STANDARDS.md](21_ENGINEERING_STANDARDS.md) | Clean-code rules, layering, testing, tooling |
 | 22 | [22_SECURITY_AND_KEYS.md](22_SECURITY_AND_KEYS.md) | Keys, code-execution isolation, local server security, privacy |
 | 23 | [23_ORIGINAL_SPECS.md](23_ORIGINAL_SPECS.md) | Summary of the two source specs the user supplied, and how they were reconciled |
+| 24 | [24_MEASURED_RESULTS.md](24_MEASURED_RESULTS.md) | All results measured on real models: headline, guarantee validity, N5 on real outputs, ablations, limits |
 | — | [failure_mining.md](failure_mining.md) | Failure-mining template; filled in after every run |
 
 ## Doc rules

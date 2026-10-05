@@ -72,6 +72,8 @@ Overall project novelty: **about 6.5–7/10**. That is publishable at a solid ve
 
 **Status 2026-10-03 (P6, mock world + synthetic events, NOT research results):** all seven mechanisms implemented. Static certificates violated ε in 3/20 (E1), 12/20 (E3) and 16/20 (E6m) windows after a change; N5 kept 0/20, 1/20, 0/20 at 1.14-1.30x cost. Carry-over needed 24-573 labels instead of 941 (97% to 39% savings, shrinking with change size). Silent swaps are caught by canary probes (83 steps); the e-process alone is slow (1,061 steps at 20% audits). Kill criterion (savings < 30% AND fail-safe cost > full recalibration) not triggered on mocks; decide on real model updates.
 
+**Status 2026-10-05 (REAL model outputs, MEASURED; docs/24):** silent swaps between the four real models replayed from the 10,583-label matrix (`cascade n5-real`). The 16 built-in canaries could not detect any swap (identical answers from competent models); **data-driven canaries** (audit items where the deployed models disagree, D-083) detected all four (p = 1.5e-9 to 0.0014). Carry-over recertification needed 22-27% of a full recalibration's labels (73-77% saved). Certificates stayed within eps in every swap because N1's verify-and-escalate absorbed the change (static 0.5%, fail-safe <= 1.1%, recert <= 1.9%), so on these comparable models the harm a static certificate suffers is small; a harmful real swap is still to be shown (live Gemini test). Noise-calibrated behavioral test (D-077): 0 false alarms in 4 real probes per model. Measured motivation: one model name served by several backends (38 system fingerprints, hidden input-token overhead on ~78% of calls). Candidate dependent claims: data-driven canary selection; noise-calibrated, self-tightening behavioral baseline.
+
 ---
 
 ## N1 — Verifier-aware, tier-conditional certificate (ENABLER)
@@ -100,6 +102,8 @@ Overall project novelty: **about 6.5–7/10**. That is publishable at a solid ve
 **Ablations:** `n1.tier_conditional=false` (global β), `n1.pairing=false` (fixed verifier), `n1.verify=false` (no verification online).
 
 **Status 2026-10-02 (P4, NOT research results):** mock world: naive cascade violates ε in 40/40 re-splits; global-beta and N1 both hold, global-beta cheaper (negative for N1 on cost). Controlled simulation: global-beta composition violates in 75% of seeds at full miss-error correlation, N1 in 0%. The real-data verdict on the kill criterion waits for real labels.
+
+**Status 2026-10-05 (REAL models, MEASURED; docs/24):** on 366 validation items N1 reaches 92.1% accuracy (strong-only 91.0%) at 42% of strong-only cost, +1.7 points over RouteLLM-bert at matched cost (D-084). Over 20 re-splits N1 had 0/20 exceedances and 0 significant violations, while the global-beta composition (pooled blind spot, prior-art style) had 10/20 with 2 statistically significant violations; across five runs global-beta was significantly invalid 1-3 times each, N1 never. The kill criterion is NOT triggered: tier-conditional pairing is needed for a valid certificate on real models. New free verifiers (D-082): differential-testing code agreement (halves the code blind spot) and composite checks.
 
 **Kill criterion:** If β does not vary across tiers in our setting and the global-leak version matches N1, then N1 collapses into PriceCheck. We cite it and keep N1 only as an engineering component.
 
