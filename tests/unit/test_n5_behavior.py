@@ -110,3 +110,19 @@ def test_mock_silent_swap_still_detected():
     weak = MockExecutor("x", "x-v1", MockParams(skill=0.2, difficulty_slope=0.05))
     rep = check_changes(reg, {"x@probe": probe_against_baseline(store, "x", weak)})
     assert "x@probe" in rep.changed
+
+
+def test_data_canaries_pick_disagreement_items_and_detect_a_swap():
+    """D-083: fixed easy canaries cannot separate two competent models; items where the
+    executors already disagree can."""
+    from certcascade.certificate.fingerprint import select_canaries
+    from certcascade.evalkit.n5_real import data_canary_pvalue
+
+    answers = {f"i{k}": {"a": str(k), "b": str(k + (k % 2)), "c": str(k)} for k in range(60)}
+    answers["easy"] = {"a": "1", "b": "1", "c": "1"}
+    ids = select_canaries(answers, k=40)
+    assert "easy" not in ids and len(ids) == 30  # only items with disagreement
+    extracted = {(i, e): a for i, row in answers.items() for e, a in row.items()}
+    p_swap, flips = data_canary_pvalue(extracted, ids, "a", "b")
+    p_same, _ = data_canary_pvalue(extracted, ids, "a", "c")
+    assert p_swap < 1e-6 and flips == "30/30" and p_same == 1.0
