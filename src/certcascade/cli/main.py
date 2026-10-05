@@ -413,6 +413,7 @@ def n5_real_cmd(swaps: str = "t1a<-t1b,t2a<-t1b,t1b<-t1a,t2a<-t1a",
     from pathlib import Path
 
     from certcascade.calibration.n1 import attach_verdicts
+    from certcascade.certificate.fingerprint import select_canaries
     from certcascade.estimator import DifficultyEstimator
     from certcascade.estimator.features import Featurizer
     from certcascade.evalkit.calibrate_run import to_points
@@ -441,11 +442,21 @@ def n5_real_cmd(swaps: str = "t1a<-t1b,t2a<-t1b,t1b<-t1a,t2a<-t1a",
             "SELECT item_id, executor_id, text FROM labels WHERE prompt_hash=? AND sample=0",
             (TEMPLATE_HASH,))}
         runs = load_probe_runs(Database(probes_db) if probes_db else rt.db)
+        # Data-driven canaries (D-083): audit items where the executors disagree most.
+        extracted = {(r[0], r[1]): (r[2] or "").strip().lower() for r in rt.db.query(
+            "SELECT item_id, executor_id, extracted FROM labels WHERE prompt_hash=? AND "
+            "sample=0 AND split='audit' AND dataset NOT IN ('humanevalplus','mbppplus')",
+            (TEMPLATE_HASH,))}
+        by_item: dict[str, dict[str, str]] = {}
+        for (iid, e), a in extracted.items():
+            by_item.setdefault(iid, {})[e] = a
+        canaries = select_canaries(by_item)
+        typer.echo(f"data canaries: {len(canaries)} audit items with disagreeing answers")
         rows = []
         for pair in swaps.split(","):
             old, new = (x.strip() for x in pair.split("<-"))
             rows.append(run_swap(pol, pts["train"], pts["calibration"], pts["validation"], ex,
-                                 texts, items, runs, old, new))
+                                 texts, items, runs, old, new, extracted, canaries))
         text = format_swaps(rows, pol.meta["epsilon"])
         out = Path(rt.cfg.settings.runs_dir) / "n5_real_report.md"
         out.write_text(text + "\n", encoding="utf-8")

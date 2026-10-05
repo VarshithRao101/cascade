@@ -145,6 +145,20 @@ def behavior_pvalue(history: list[list[str]], new: list[str]) -> tuple[float, in
     return min(1.0, sum(dist[flips:])), flips, len(probs)
 
 
+def select_canaries(answers: dict[str, dict[str, str]], k: int = 48) -> list[str]:
+    """Data-driven canaries (D-083): the item ids on which the deployed executors disagree
+    most (most distinct normalized answers). Fixed easy canaries cannot tell two competent
+    models apart (measured 2026-10-05: t1a and t1b answered all 16 built-in canaries
+    identically, so a silent swap between them had p = 1); items where real executors
+    already disagree can. `answers` = {item_id: {executor: normalized answer}}."""
+    scored = []
+    for iid, row in answers.items():
+        vals = [a for a in row.values() if a and a != MISSING]
+        if len(vals) >= 2 and len(set(vals)) >= 2:
+            scored.append((-len(set(vals)), iid))
+    return [iid for _, iid in sorted(scored)[:k]]
+
+
 def metadata_fp(executor: Executor) -> str:
     return "meta:" + executor.fingerprint()
 

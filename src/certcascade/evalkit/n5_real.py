@@ -41,6 +41,8 @@ class SwapResult:
     certified_after: bool = False
     labels_carry: int = 0
     labels_full: int = 0
+    p_data: float | None = None  # same test on data-driven canaries (D-083)
+    flips_data: str = ""
 
 
 def swapped(points: list[CalPoint], old: str, new: str) -> list[CalPoint]:
@@ -105,15 +107,30 @@ def probe_pvalues(runs: dict[str, list[list[str]]], old: str, new: str
     return p_detect, p_false
 
 
+def data_canary_pvalue(extracted: dict[tuple[str, str], str], canary_ids: list[str],
+                       old: str, new: str) -> tuple[float | None, str]:
+    """Behavioral test on data-driven canaries: OLD's recorded answers are the baseline,
+    NEW's answers on the same items are the probe (one recorded answer each)."""
+    base = [extracted.get((i, old), "") or "" for i in canary_ids]
+    probe = [extracted.get((i, new), "") or "" for i in canary_ids]
+    if not canary_ids:
+        return None, ""
+    p, flips, n = behavior_pvalue([base], probe)
+    return p, f"{flips}/{n}"
+
+
 def run_swap(policy: CalibratedPolicy, train: list[CalPoint], cal: list[CalPoint],
              val: list[CalPoint], executors: list[str], texts: dict[tuple[str, str], str],
-             items: dict, runs: dict[str, list[list[str]]], old: str, new: str
-             ) -> SwapResult:
+             items: dict, runs: dict[str, list[list[str]]], old: str, new: str,
+             extracted: dict[tuple[str, str], str] | None = None,
+             canary_ids: list[str] | None = None) -> SwapResult:
     strongest = executors[-1]
     m = policy.meta
     sval = swapped(val, old, new)
     r = SwapResult(old, new, *probe_pvalues(runs, old, new), n_val=len(val),
                    traffic_old=entry_share(val, policy, old))
+    if extracted is not None and canary_ids:
+        r.p_data, r.flips_data = data_canary_pvalue(extracted, canary_ids, old, new)
     for name, pts, pol, rev in (("before swap", val, policy, None),
                                 ("static", sval, policy, None),
                                 ("N5 fail-safe", sval, policy, old)):
@@ -137,20 +154,24 @@ def run_swap(policy: CalibratedPolicy, train: list[CalPoint], cal: list[CalPoint
 def format_swaps(rows: list[SwapResult], eps: float) -> str:
     out = ["N5 on REAL model outputs: silent swaps replayed from the label matrix "
            f"(eps={eps}; G-rel excess on the validation split; no new model calls)", "",
-           "| Swap (old <- new) | probe p (swap) | probe p (no swap) | traffic on old | "
+           "| Swap (old <- new) | built-in probe p (swap) | built-in probe p (no swap) | "
+           "data-canary p (flips) | traffic on old | "
            "excess before | static | N5 fail-safe | N5 + recert | $/1k static | $/1k fail-safe |"
            " $/1k recert | recert labels (carry-over / full) |",
-           "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+           "|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
     for r in rows:
         f = (lambda x: "-" if x is None else f"{x:.2g}")  # noqa: E731
         out.append(
-            f"| {r.old} <- {r.new} | {f(r.p_detect)} | {f(r.p_false)} | {r.traffic_old:.0%} | "
+            f"| {r.old} <- {r.new} | {f(r.p_detect)} | {f(r.p_false)} | "
+            f"{f(r.p_data)} ({r.flips_data}) | {r.traffic_old:.0%} | "
             f"{r.excess['before swap']:.1%} | {r.excess['static']:.1%} | "
             f"{r.excess['N5 fail-safe']:.1%} | {r.excess['N5 + recert']:.1%} | "
             f"{r.cost['static']:.3f} | {r.cost['N5 fail-safe']:.3f} | {r.cost['N5 + recert']:.3f} |"
             f" {r.labels_carry} / {r.labels_full} ({1 - r.labels_carry / max(1, r.labels_full):.0%}"
             " saved) |")
-    out += ["", "probe p: behavioral-change p-value on real recorded probe answers (change "
+    out += ["", "built-in probe: the 16 fixed canaries, real recorded answers; data canary: "
+            "the audit items where the executors disagree most (D-083), recorded answers. "
+            "probe p: behavioral-change p-value (change "
             "declared at p <= 0.01). static = certificate kept after the swap; fail-safe = "
             "cells of the swapped executor revoked, traffic routed one executor up; recert = "
             "recalibrated on the swapped calibration labels."]
