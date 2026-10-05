@@ -75,3 +75,17 @@ def test_combine_from_stored_rows():
     assert combine([(1, 1, 0.1), (1, 1, 0.2)]) == (1, 1, 0.30000000000000004)
     assert combine([(1, 1, 0.1), (1, 0, 0.2)])[:2] == (1, 0)
     assert combine([(1, 1, 0.1), (0, 0, 0.0)])[:2] == (0, 0)
+
+
+def test_code_agreement_pays_partner_only_when_testable():
+    """No example calls in the prompt -> not applicable without a paid partner call."""
+    from tests.unit.test_verifiers import FakePricer, Fixed, res, task
+
+    from certcascade.verifiers.agreement import AgreementVerifier
+
+    partner = Fixed("p", GOOD2)
+    v = AgreementVerifier("agree", partner, FakePricer())
+    assert not v.verify(task("write adder", task_type="code"), res(GOOD)).applicable
+    assert partner.calls == 0
+    r = v.verify(task(Q, task_type="code"), res(GOOD))
+    assert r.applicable and r.passed and partner.calls == 1

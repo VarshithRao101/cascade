@@ -29,6 +29,13 @@ class AgreementVerifier:
         if task_type not in ("math", "factual", "code"):
             return VerifierResult(verifier_id=self.id, passed=False, applicable=False,
                                   evidence={"reason": f"no answer comparison for {task_type}"})
+        if task_type == "code":
+            from certcascade.verifiers.answers import question_of
+            from certcascade.verifiers.code_agree import probe_calls
+
+            if not probe_calls(question_of(task)):  # nothing to run: never pay the partner
+                return VerifierResult(verifier_id=self.id, passed=False, applicable=False,
+                                      evidence={"reason": "no example calls to compare on"})
         t0 = time.perf_counter()
         second = self.partner.run(task.model_copy(update={
             "query_id": f"{task.query_id}|{self.id}",
