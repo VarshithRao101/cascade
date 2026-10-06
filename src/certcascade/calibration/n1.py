@@ -18,11 +18,17 @@ from certcascade.storage.db import Database
 
 def attach_verdicts(points: Sequence[CalPoint],
                     vm: dict[tuple[str, str], dict[str, tuple[int, float]]]) -> None:
+    from certcascade.evalkit.matrix import TB_KEY
+
     for p in points:
         for ex in p.correct:
             row = vm.get((p.item_id, ex), {})
             p.vpass[ex] = {v: x[0] for v, x in row.items()}
             p.vcost[ex] = {v: x[1] for v, x in row.items()}
+        tb = vm.get((p.item_id, TB_KEY))
+        if tb:  # D-089 local tie-break vote recorded for this item
+            (choice, (_, cost)), = tb.items()
+            p.tb, p.tb_known, p.tb_cost = (choice or None), True, cost
 
 
 def family_of(families: dict[str, list[str]]) -> dict[str, str]:

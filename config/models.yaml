@@ -13,6 +13,12 @@ providers:
     max_concurrency: 2   # per key; MotAPI free tier: "allows up to 2 requests at the same time" (2026-10-05)
     retries: 6
     backoff_s: 5
+  local:   # D-089: Ollama on this laptop's GPU (the Ollama tray app's server; free)
+    kind: ollama
+    base_url: http://127.0.0.1:11434
+    max_concurrency: 1
+    retries: 2
+    backoff_s: 2
 tiers:
   T1:
     submodels:
@@ -27,3 +33,5 @@ tiers:
       # temperature is sent (provider default). Its answers are not deterministic (D-064).
       - {id: t3a, provider: motapis, model: gpt-6-astra, ctx: 128000, family: openai,
          temperature: null}
+# D-089 tie-break voter: asked only when the two cheap answers disagree; free (local GPU).
+tiebreak: {id: tb, provider: local, model: "qwen2.5:3b", ctx: 8192, family: qwen, timeout_s: 600}

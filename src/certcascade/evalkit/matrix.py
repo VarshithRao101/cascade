@@ -70,4 +70,14 @@ def load_verifier_matrix(db: Database) -> dict[tuple[str, str], dict[str, tuple[
     for r in db.query("SELECT item_id, executor_id, verifier_id, passed, applicable, cost_usd "
                       "FROM verifier_labels WHERE prompt_hash=?", (TEMPLATE_HASH,)):
         out.setdefault((r[0], r[1]), {})[r[2]] = (int(r[3]) * int(r[4]), float(r[5]))
+    # D-089: local tie-break votes ride along under the pseudo-executor TB_KEY:
+    # {choice ('' = no majority): (1, cost)}; see calibration.n1.attach_verdicts.
+    try:
+        for item, choice, cost in db.query("SELECT item_id, choice, cost_usd FROM tiebreak_labels"):
+            out[(item, TB_KEY)] = {choice or "": (1, float(cost or 0.0))}
+    except Exception:  # noqa: BLE001 - older world without the table: no tie-break data
+        pass
     return out
+
+
+TB_KEY = "__tiebreak__"

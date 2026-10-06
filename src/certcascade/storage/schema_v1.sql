@@ -97,3 +97,18 @@ CREATE TABLE IF NOT EXISTS probe_runs (
 CREATE TABLE IF NOT EXISTS monitors (
   cell_id TEXT, epoch INT, log_k REAL, n INT, losses INT, alarmed INT, seen INT, fails INT,
   base_n INT, base_fails INT, updated TEXT, PRIMARY KEY (cell_id, epoch));
+
+-- D-089: local tie-break votes (one local model per world). choice = the cheap executor whose
+-- answer the local model agrees with (exactly one of the disagreeing pair), '' = no majority.
+CREATE TABLE IF NOT EXISTS tiebreak_labels (
+  item_id TEXT PRIMARY KEY,
+  model TEXT NOT NULL,
+  prompt_hash TEXT NOT NULL,
+  text TEXT,
+  choice TEXT NOT NULL DEFAULT '',
+  cost_usd REAL NOT NULL DEFAULT 0,
+  tokens_in INTEGER, tokens_out INTEGER,
+  latency_ms REAL,
+  energy_j REAL,
+  ts TEXT NOT NULL
+);

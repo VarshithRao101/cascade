@@ -83,9 +83,14 @@ class TierConfig(_Strict):
 class ModelsConfig(_Strict):
     providers: dict[str, ProviderConfig]
     tiers: dict[Literal["T0", "T1", "T2", "T3"], TierConfig]
+    # D-089: optional free local model that breaks ties between the two cheap answers. Not
+    # a tier: it never answers alone, so it is not in the label matrix or the ladder.
+    tiebreak: SubModelConfig | None = None
 
     @model_validator(mode="after")
     def _check_refs(self) -> ModelsConfig:
+        if self.tiebreak is not None and self.tiebreak.provider not in self.providers:
+            raise ValueError(f"tiebreak: unknown provider '{self.tiebreak.provider}'")
         seen: set[str] = set()
         for tier, cfg in self.tiers.items():
             for sm in cfg.submodels:
