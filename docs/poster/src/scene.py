@@ -226,7 +226,7 @@ for k in range(N):
 
 # sparks: dense around falls and the pad, sparse dust elsewhere
 bm = bmesh.new()
-for _ in range(700):
+for _ in range(380):
     lv = random.randrange(len(levels) - 1)
     x0, x1, zt, yc = levels[lv]
     if random.random() < 0.65:
@@ -250,15 +250,15 @@ def area(name, loc, rot, size, energy, color):
     o = bpy.data.objects.new(name, ld); o.location = loc; o.rotation_euler = rot
     sc.collection.objects.link(o)
 # soft sheen on plate tops (behind, above)
-area("Sheen", (2, 14, 9), (math.radians(-58), 0, 0), (26, 6), 160, (0.85, 0.86, 0.9))
+area("Sheen", (2, 14, 9), (math.radians(-58), 0, 0), (26, 6), 300, (0.85, 0.86, 0.9))
 # faint warm rim from the left
-area("Rim", (-12, -2, 6), (0, math.radians(-60), 0), (4, 8), 25, (1.0, 0.8, 0.55))
+area("Rim", (-12, -2, 6), (0, math.radians(-60), 0), (4, 8), 70, (1.0, 0.8, 0.55))
 
 # ---------- camera ----------
 cam_d = bpy.data.cameras.new("Cam"); cam_d.lens = 35
 cam_d.sensor_fit = "VERTICAL"
 cam = bpy.data.objects.new("Cam", cam_d); sc.collection.objects.link(cam); sc.camera = cam
-target = Vector((3.4, -0.5, 1.6))
+target = Vector((4.0, -0.6, 1.5))
 cam.location = Vector((13.0, -17.0, 12.5))
 cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
 cam_d.shift_y = 0.10
