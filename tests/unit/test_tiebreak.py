@@ -50,8 +50,11 @@ def test_tiebreak_mode_needs_votes_for_every_calibration_disagreement():
     from certcascade.calibration import fit
 
     fit.AGREE_PARTNERS.update({"agree-t1b": "t1b", "agree-t1a": "t1a"})
+    # each cheap model is wrong on 30 items, so routing alone cannot certify; the votes pick
+    # the right one of the two, so verify + tie-break certifies without paying the strongest
     agree = [_pt({"t1a": 1, "t1b": 1, "t3a": 1}, agree=1, item=f"a{i}") for i in range(300)]
-    voted = [_pt({"t1a": 1, "t1b": 0, "t3a": 1}, tb="t1a", item=f"v{i}") for i in range(30)]
+    voted = ([_pt({"t1a": 1, "t1b": 0, "t3a": 1}, tb="t1a", item=f"v{i}") for i in range(30)]
+             + [_pt({"t1a": 0, "t1b": 1, "t3a": 1}, tb="t1b", item=f"w{i}") for i in range(30)])
     unvoted = [_pt({"t1a": 1, "t1b": 0, "t3a": 1}, known=False, item="u")]
     full = calibrate_family(agree + voted, agree + voted, EX, 0.05, 0.05, pairing=PAIR,
                             tiebreak=True)
@@ -71,7 +74,7 @@ def test_choose_needs_exactly_one_match():
 def test_voter_prompt_replaces_the_shortest_form_preprompt():
     from certcascade.concise.style import SHARED_PREPROMPT
 
-    msgs = reasoned([Message(role="system", content=SHARED_PREPROMPT + "\nFinish with 'Answer: X'."),
-                     Message(role="user", content="q")])
+    sys_msg = Message(role="system", content=SHARED_PREPROMPT + "\nFinish with 'Answer: X'.")
+    msgs = reasoned([sys_msg, Message(role="user", content="q")])
     assert msgs[0].content.startswith(REASON) and SHARED_PREPROMPT not in msgs[0].content
     assert msgs[1].content == "q"
