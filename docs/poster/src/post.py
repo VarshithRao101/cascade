@@ -33,7 +33,7 @@ s = w / 2400.0
 lum = rgb @ np.array([0.2126, 0.7152, 0.0722])
 bright = rgb * (np.clip(lum - 0.6, 0, None) / np.maximum(lum, 1e-6))[:, :, None]
 bloom = np.zeros_like(rgb)
-for sigma, wt in ((4, 0.30), (14, 0.22), (45, 0.16), (130, 0.12), (320, 0.08)):
+for sigma, wt in ((3, 0.14), (12, 0.10), (40, 0.08), (120, 0.07), (300, 0.05)):
     bloom += wt * gblur(bright, sigma * s)
 rgb = rgb + bloom
 

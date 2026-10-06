@@ -65,7 +65,7 @@ nt = floor_m.node_tree
 P(floor_m, "Base Color").default_value = (0.006, 0.006, 0.007, 1)
 noise = nt.nodes.new("ShaderNodeTexNoise"); noise.inputs["Scale"].default_value = 3.0
 ramp = nt.nodes.new("ShaderNodeMapRange")
-ramp.inputs["To Min"].default_value = 0.16; ramp.inputs["To Max"].default_value = 0.34
+ramp.inputs["To Min"].default_value = 0.10; ramp.inputs["To Max"].default_value = 0.22
 nt.links.new(noise.outputs["Fac"], ramp.inputs["Value"])
 nt.links.new(ramp.outputs["Result"], P(floor_m, "Roughness"))
 
@@ -141,7 +141,7 @@ def box(name, x0, x1, y0, y1, z0, z1, mat, bevel=0.012):
 
 T = 0.11          # plate thickness
 D = 2.8           # plate depth (y)
-RUN, DROP, L = 2.35, 0.86, 4.1
+RUN, DROP, L = 2.35, 1.25, 4.1
 levels = []       # (x_start, x_edge, z_top, y_centre)
 z_top = 0.06 + 4 * DROP
 for i in range(4):
@@ -255,13 +255,13 @@ area("Sheen", (2, 14, 9), (math.radians(-58), 0, 0), (26, 6), 160, (0.85, 0.86, 
 area("Rim", (-12, -2, 6), (0, math.radians(-60), 0), (4, 8), 25, (1.0, 0.8, 0.55))
 
 # ---------- camera ----------
-cam_d = bpy.data.cameras.new("Cam"); cam_d.lens = 46
+cam_d = bpy.data.cameras.new("Cam"); cam_d.lens = 40
 cam_d.sensor_fit = "VERTICAL"
 cam = bpy.data.objects.new("Cam", cam_d); sc.collection.objects.link(cam); sc.camera = cam
-target = Vector((2.4, -0.6, 1.4))
-cam.location = Vector((-8.5, -21.0, 11.5))
+target = Vector((1.6, -0.4, 2.0))
+cam.location = Vector((13.0, -17.0, 12.5))
 cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
-cam_d.shift_y = 0.13
+cam_d.shift_y = 0.10
 cam_d.dof.use_dof = True
 cam_d.dof.focus_distance = (target - cam.location).length
 cam_d.dof.aperture_fstop = 9.0
