@@ -77,7 +77,7 @@ em = g.nodes.new("ShaderNodeEmission")
 em.inputs["Color"].default_value = (1.0, 0.56, 0.10, 1)
 info = g.nodes.new("ShaderNodeObjectInfo")
 mr = g.nodes.new("ShaderNodeMapRange")
-mr.inputs["To Min"].default_value = 2.5; mr.inputs["To Max"].default_value = 14
+mr.inputs["To Min"].default_value = 1.2; mr.inputs["To Max"].default_value = 9
 g.links.new(info.outputs["Random"], mr.inputs["Value"])
 geo = g.nodes.new("ShaderNodeNewGeometry")
 sep = g.nodes.new("ShaderNodeSeparateXYZ")
@@ -167,18 +167,18 @@ def centre(x):
     return 0.22 * math.sin(0.55 * x + 0.6) - 0.08 * x * 0.25
 
 def width(x, final_x):
-    w = 0.95 + 0.12 * math.sin(0.9 * x)
+    w = 1.3 + 0.15 * math.sin(0.9 * x)
     if x > final_x:                       # fan out on the pad
         w += 1.1 * (x - final_x)
     return w
 
-N = 34
+N = 40
 G = 9.8
 strand_objs = []
 for k in range(N):
     u = (k + random.uniform(-0.3, 0.3)) / (N - 1) - 0.5
     ph = random.uniform(0, 6.28)
-    r = random.choice([0.0045, 0.006, 0.006, 0.008, 0.011])
+    r = random.choice([0.003, 0.004, 0.004, 0.005, 0.007])
     pts = []
     def add(x, z):
         y = centre(x) + width(x, levels[-1][0] + 1.0) * u + 0.025 * math.sin(2.3 * x + ph)
@@ -255,10 +255,10 @@ area("Sheen", (2, 14, 9), (math.radians(-58), 0, 0), (26, 6), 160, (0.85, 0.86, 
 area("Rim", (-12, -2, 6), (0, math.radians(-60), 0), (4, 8), 25, (1.0, 0.8, 0.55))
 
 # ---------- camera ----------
-cam_d = bpy.data.cameras.new("Cam"); cam_d.lens = 40
+cam_d = bpy.data.cameras.new("Cam"); cam_d.lens = 35
 cam_d.sensor_fit = "VERTICAL"
 cam = bpy.data.objects.new("Cam", cam_d); sc.collection.objects.link(cam); sc.camera = cam
-target = Vector((1.6, -0.4, 2.0))
+target = Vector((3.4, -0.5, 1.6))
 cam.location = Vector((13.0, -17.0, 12.5))
 cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
 cam_d.shift_y = 0.10
