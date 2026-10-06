@@ -55,6 +55,11 @@ def component_fingerprints(pipeline, use_probes: bool = False,
                 fps[f"{eid}@probe"] = store.current_baseline(eid)
     for v in pipeline.cfg.verifiers.verifiers:
         fps[f"verifier:{v.id}"] = sha(v.model_dump_json(), 16)
+    tb = getattr(pipeline, "tiebreaker", None)
+    if tb is not None:  # D-089: a changed local voter revokes the cells that use it
+        from certcascade.verifiers.tiebreak import PROMPT_HASH
+
+        fps["tiebreak"] = sha(f"{metadata_fp(tb.executor)}|{PROMPT_HASH}", 16)
     d = pipeline._d_components()
     if d is not None:
         fps["estimator"] = d[0].version

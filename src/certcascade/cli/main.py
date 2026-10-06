@@ -423,6 +423,30 @@ def evaluate_n1_cmd(resplits: int = 20, config_dir: str | None = None) -> None:
         rt.close()
 
 
+@app.command(name="tiebreak-labels")
+def tiebreak_labels_cmd(splits: str = "train,audit,calibration,validation",
+                        collect: bool = typer.Option(True, help="run the local voter if needed"),
+                        import_db: str | None = typer.Option(None, help="D-089 pilot DB"),
+                        limit: int = typer.Option(0, help="max new local answers (0 = all)"),
+                        config_dir: str | None = None) -> None:
+    """Record local tie-break votes where the two cheap answers disagree (D-089; free)."""
+    from certcascade.evalkit.tiebreak_labels import collect_tiebreak_labels
+    from certcascade.runtime import build_runtime
+
+    rt = build_runtime(config_dir)
+    try:
+        try:
+            s = collect_tiebreak_labels(rt, splits.split(","), collect, import_db, limit)
+        except RuntimeError as e:
+            typer.echo(f"error: {e}", err=True)
+            raise typer.Exit(2) from None
+    finally:
+        rt.close()
+    typer.echo(f"pair {s.pair[0]}/{s.pair[1]}: {s.disagree} disagreements; already stored "
+               f"{s.stored}, imported {s.imported}, collected {s.collected}, missing {s.missing}; "
+               f"votes {s.choices}")
+
+
 @app.command(name="n5-real")
 def n5_real_cmd(swaps: str = "t1a<-t1b,t2a<-t1b,t1b<-t1a,t2a<-t1a",
                 probes_db: str | None = typer.Option(

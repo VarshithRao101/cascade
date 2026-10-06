@@ -62,6 +62,8 @@ def build_cells(policy: CalibratedPolicy, cal: Sequence[CalPoint],
                 v = fam.verifier_for(j)
                 if v:
                     deps[f"verifier:{v}"] = fingerprints.get(f"verifier:{v}", v)
+                if fam.tiebreak_after(j):  # D-089: the local voter can pick the answer here
+                    deps["tiebreak"] = fingerprints.get("tiebreak", "local")
             cells.append(CellState(
                 key=key, state="CERTIFIED" if tp.certified else "UNCERTIFIED",
                 epsilon=tp.epsilon, delta=tp.delta, n=len(inside), k=k, p_value=tp.p_value,
