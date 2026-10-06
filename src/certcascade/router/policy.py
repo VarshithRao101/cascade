@@ -37,6 +37,9 @@ class TaskPolicy:
     verify: bool = False
     pairing: dict[str, str] = field(default_factory=dict)
     max_escalations: int = 2
+    # D-086: [e, p] pairs where e is checked by agreement with p AND p by agreement with e.
+    # After e fails, p's check compares the same two answers and must fail too: skip p.
+    redundant: list[list[str]] = field(default_factory=list)
 
     def verifier_for(self, idx: int) -> str | None:
         if not self.verify or idx >= len(self.executors) - 1:
@@ -48,6 +51,16 @@ class TaskPolicy:
         strongest executor, so a failed check is never delivered as the final answer."""
         last = len(self.executors) - 1
         return min(last, idx + 1) if escalations + 1 < self.max_escalations else last
+
+    def step_after_fail(self, idx: int, escalations: int) -> tuple[int, int]:
+        """(next executor index, escalations so far) after the check on executor idx failed.
+        Like next_on_fail, but steps over an executor whose check is known to fail (D-086);
+        a skipped step still counts as an escalation, so the path is unchanged otherwise."""
+        failed, last = self.executors[idx], len(self.executors) - 1
+        nxt, esc = self.next_on_fail(idx, escalations), escalations + 1
+        while nxt < last and [failed, self.executors[nxt]] in self.redundant:
+            nxt, esc = self.next_on_fail(nxt, esc), esc + 1
+        return nxt, esc
 
     def route(self, score: float, uncertainty: float = 0.0) -> tuple[int, bool]:
         """Returns (executor index, margin_bumped)."""

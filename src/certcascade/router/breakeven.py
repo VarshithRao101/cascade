@@ -82,7 +82,7 @@ class BreakEven:
         vid = tp.verifier_for(idx)
         if vid is None:
             return c
-        nxt = self.path_cost(tp, family, tp.next_on_fail(idx, esc), esc + 1)
+        nxt = self.path_cost(tp, family, *tp.step_after_fail(idx, esc))
         return c + st.vcost.get(ex, 0.0) + (1.0 - st.vpass.get(ex, 0.0)) * (nxt or 0.0)
 
     def s3b_strongest(self, tp: TaskPolicy, family: str, idx: int) -> tuple[bool, float, float]:

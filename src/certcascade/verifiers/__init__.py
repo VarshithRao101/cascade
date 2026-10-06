@@ -37,6 +37,9 @@ def build_verifiers(cfg: CascadeConfig, executors: dict[str, Executor] | None = 
             from certcascade.verifiers.agreement import AgreementVerifier
 
             out[v.id] = AgreementVerifier(v.id, executors[v.executor], pricer, v.max_tokens)
+            from certcascade.calibration import fit
+
+            fit.AGREE_PARTNERS[v.id] = v.executor  # lets calibration find redundant checks (D-086)
         elif v.kind == "judge":
             from certcascade.executors import build_executor
 

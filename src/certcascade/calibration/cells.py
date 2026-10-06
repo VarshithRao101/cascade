@@ -26,8 +26,7 @@ def _path(tp: TaskPolicy, entry: int) -> list[int]:
     """Executor indices an item entering at `entry` can be answered by."""
     out, i, esc = [entry], entry, 0
     while tp.verifier_for(i) is not None:
-        i = tp.next_on_fail(i, esc)
-        esc += 1
+        i, esc = tp.step_after_fail(i, esc)
         out.append(i)
     return out
 

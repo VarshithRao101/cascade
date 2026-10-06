@@ -90,8 +90,8 @@ def _expected_loss(p: CalPoint, pol: TaskPolicy, i: int, beta: dict[str, float],
     if vid is None:
         return loss
     q = beta.get(vid, 1.0) if not p.correct[ex] else 1.0 - phi.get(vid, 0.0)
-    return q * loss + (1.0 - q) * _expected_loss(p, pol, pol.next_on_fail(i, esc), beta, phi,
-                                                 esc + 1)
+    nxt, esc2 = pol.step_after_fail(i, esc)
+    return q * loss + (1.0 - q) * _expected_loss(p, pol, nxt, beta, phi, esc2)
 
 
 def composed_risk(points: Sequence[CalPoint], pol: TaskPolicy,

@@ -123,8 +123,7 @@ def _deps(tp: TaskPolicy, entry: int) -> set[str]:
     out, i, esc = {tp.executors[entry]}, entry, 0
     while (v := tp.verifier_for(i)) is not None:
         out.add(f"verifier:{v}")
-        i = tp.next_on_fail(i, esc)
-        esc += 1
+        i, esc = tp.step_after_fail(i, esc)
         out.add(tp.executors[i])
     return out
 

@@ -30,6 +30,17 @@ from certcascade.router.policy import CalibratedPolicy, TaskPolicy
 
 GRID_STEP = 0.25
 ORDER_BY = "risk"  # fixed-sequence order: "risk" (D-041, P4) or "cost" (P2 original)
+SKIP_REDUNDANT = True  # D-086 ablation flag: skip an agreement check that must fail
+# verifier id -> partner executor for every `agreement` verifier; filled by build_verifiers.
+AGREE_PARTNERS: dict[str, str] = {}
+
+
+def redundant_pairs(pairing: dict[str, str],
+                    partners: dict[str, str] | None = None) -> list[list[str]]:
+    """[e, p] where e is checked by agreement with p and p by agreement with e (D-086)."""
+    partners = AGREE_PARTNERS if partners is None else partners
+    return [[e, partners[v]] for e, v in sorted(pairing.items())
+            if v in partners and partners.get(pairing.get(partners[v], "")) == e]
 
 
 @dataclass
@@ -70,8 +81,7 @@ def simulate(p: CalPoint, pol: TaskPolicy, entry: int | None = None) -> Outcome:
         cost += p.vcost.get(ex, {}).get(vid, 0.0)
         if p.vpass.get(ex, {}).get(vid, 0):
             return Outcome(ex, cost, esc, True, entry)
-        i = pol.next_on_fail(i, esc)
-        esc += 1
+        i, esc = pol.step_after_fail(i, esc)
 
 
 def _loss(p: CalPoint, ex: str, strongest: str, guarantee: str) -> int:
@@ -149,12 +159,14 @@ def calibrate_family(train: Sequence[CalPoint], cal: Sequence[CalPoint], executo
     (the latter only when a pairing exists). One fixed sequence over all of them; the
     certificate is on the delivered answer of the whole pipeline (N1, end to end)."""
     pairing = dict(pairing or {})
+    redundant = redundant_pairs(pairing) if SKIP_REDUNDANT else []
 
     def mk(c) -> TaskPolicy:
         cuts, verify = c
         return TaskPolicy(task_type, executors, list(cuts), margin=margin, epsilon=epsilon,
                           delta=delta_family, guarantee=guarantee, verify=verify,
-                          pairing=pairing if verify else {}, max_escalations=max_escalations)
+                          pairing=pairing if verify else {}, max_escalations=max_escalations,
+                          redundant=redundant if verify else [])
 
     modes = [False, True] if pairing and max_escalations >= 1 else [False]
     cands = [(c, v) for c in candidate_cuts(len(executors)) for v in modes]
@@ -205,34 +217,64 @@ def families_for(cal: Sequence[CalPoint], min_family_n: int = 100) -> dict[str, 
     return families
 
 
+PRUNE_DOMINATED = True  # D-085 ablation flag: drop dominated executors from a family's ladder
+PRUNE_MIN_TRAIN = 30  # need this many complete TRAIN points per family before pruning
+
+
+def prune_ladder(train: Sequence[CalPoint], executors: list[str],
+                 min_n: int = PRUNE_MIN_TRAIN) -> list[str]:
+    """Drop every non-strongest executor that a LATER executor dominates on TRAIN: the later
+    one is at least as accurate AND no dearer per correct answer (mean cost / accuracy, over
+    items labelled for all executors). Uses TRAIN only, so the calibration-split certificate
+    stays valid (like the LTT order). Example (2026-10-05, code, train): mid tier 70% at
+    $3.32/1k ($4.74 per 1k correct) vs strongest 88% at $3.43/1k ($3.92): escalating into
+    the mid tier only adds errors, which kept every cheap code route from certifying."""
+    pts = [p for p in train if all(e in p.correct and e in p.cost for e in executors)]
+    if len(pts) < min_n:
+        return list(executors)
+    acc = {e: sum(p.correct[e] for p in pts) / len(pts) for e in executors}
+    cost = {e: sum(p.cost[e] for p in pts) / len(pts) for e in executors}
+    per_ok = {e: cost[e] / acc[e] if acc[e] > 0 else float("inf") for e in executors}
+    keep = [e for i, e in enumerate(executors[:-1])
+            if not any(acc[h] >= acc[e] and per_ok[h] <= per_ok[e] for h in executors[i + 1:])]
+    return keep + [executors[-1]]
+
+
 def calibrate(train: Sequence[CalPoint], cal: Sequence[CalPoint], executors: list[str],
               epsilon: float, delta: float, guarantee: str = "G-rel", margin: bool = True,
               min_family_n: int = 100, estimator_version: str = "",
               pairings: dict[str, dict[str, str]] | None = None,
-              max_escalations: int = 2) -> CalibratedPolicy:
+              max_escalations: int = 2, prune: bool | None = None) -> CalibratedPolicy:
     """Calibrate every task family. `pairings` ({family: {executor: verifier}}, N1) adds
-    verify-and-escalate candidates for that family."""
+    verify-and-escalate candidates for that family. `prune` (default PRUNE_DOMINATED) gives
+    each family its own ladder without TRAIN-dominated executors (D-085)."""
     families = families_for(cal, min_family_n)
     pairings = pairings or {}
+    prune = PRUNE_DOMINATED if prune is None else prune
     d_fam = split_delta(delta, len(families))
     tasks: dict[str, TaskPolicy] = {}
+    ladders: dict[str, list[str]] = {}
     for fam, members in families.items():
         tr = [p for p in train if p.task_type in members]
         ca = [p for p in cal if p.task_type in members]
-        pol = calibrate_family(tr, ca, executors, epsilon, d_fam, guarantee, margin, fam,
-                               pairings.get(fam), max_escalations)
+        ladder = prune_ladder(tr, executors) if prune else list(executors)
+        ladders[fam] = ladder
+        pair = {e: v for e, v in (pairings.get(fam) or {}).items() if e in ladder} or None
+        pol = calibrate_family(tr, ca, ladder, epsilon, d_fam, guarantee, margin, fam,
+                               pair, max_escalations)
         tasks[fam] = pol
         if fam == "pooled":
             for t in members:
-                tasks[t] = TaskPolicy(t, executors, pol.cuts, margin, pol.certified, epsilon,
+                tasks[t] = TaskPolicy(t, ladder, pol.cuts, margin, pol.certified, epsilon,
                                       d_fam, guarantee, pol.n, pol.k, pol.p_value,
                                       pooled_into="pooled", note="pooled family",
                                       verify=pol.verify, pairing=dict(pol.pairing),
-                                      max_escalations=max_escalations)
+                                      max_escalations=max_escalations,
+                                      redundant=[list(r) for r in pol.redundant])
     cal_hash = sha("|".join(sorted(p.item_id for p in cal)), 16)
     return CalibratedPolicy(tasks, estimator_version, cal_hash,
                             meta={"epsilon": epsilon, "delta": delta, "families": families,
                                   "delta_per_family": d_fam, "guarantee": guarantee,
                                   "grid_step": GRID_STEP, "margin": margin,
-                                  "pairings": pairings,
+                                  "pairings": pairings, "ladders": ladders, "prune": prune,
                                   "max_escalations": max_escalations})

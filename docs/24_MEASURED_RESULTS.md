@@ -67,6 +67,8 @@ Silent swaps replayed from the label matrix (old executor silently serves the ne
 | N1 tier-conditional vs pooled blind spot | global-beta -> N1 | 10/20 (2 significant) -> 0/20 | **justified** |
 | D-082 differential code agreement | visible tests -> agreement | wrong code accepted 68% -> 33% (t1a) | justified as a verifier; code still not certifiable for cheap tiers |
 | D-082 composite verifiers | single -> composite | N1 exceedances 2/20 -> 0/20 at equal cost | small, keep |
+| D-085 ladder pruning | full ladder -> train-pruned | $1.58 -> $1.37/1k (-13%), 92.1% -> 91.8% (-1 item), 0/20 exceedances kept; code certified for cheap tiers for the first time (thin margin) | **justified** (re-confirm on test split) |
+| D-086 skip doomed checks + D-087 code tests v2 | on top of D-085 | $1.37 -> $1.30/1k, accuracy 91.8% unchanged, silent failures 3.6% -> 3.3%; re-splits 1/20 raw (0 significant, within delta) | **justified** (cost only; re-confirm on test split) |
 | N5 data canaries | built-in -> data | 0/4 -> 4/4 swaps detected | **justified** (false-alarm rate of data canaries not yet measured) |
 | N5 carry-over recertification | full -> carry-over | 73-77% fewer labels | **justified** |
 | N2 session hysteresis | - | not measured on real models (needs a paid switch-matrix run) | unproven |
@@ -74,7 +76,9 @@ Silent swaps replayed from the label matrix (old executor silently serves the ne
 
 ## Known limits (report them)
 
-- Code: no cheap executor certifies (it errs on ~20-25% of code; the best free checker still
+- Code (before D-085): no cheap executor certified. With D-085 ladder pruning (mid tier removed for code) the
+  cheap verify+escalate route certifies, but only just (p = 0.0326 vs 0.0333).
+- Code (history): no cheap executor certifies (it errs on ~20-25% of code; the best free checker still
   accepts ~1/3 of those), so code is served strong-only. Honest model limit, not a checker bug.
 - Benchmarks are easy for today's models: cheapest-only is within ~2 points of strong-only.
 - 366 validation items: accuracy differences of ~1-2 points are within noise.

@@ -21,7 +21,9 @@ from certcascade.evalkit.grading import extract_code
 from certcascade.executors.sandbox import run_python
 
 _DEF = re.compile(r"^\s*def\s+(\w+)\s*\(", re.MULTILINE)
-MAX_CALLS = 24
+MAX_CALLS = 48  # D-087 (was 24)
+PAIR_MUTANTS = True  # D-087: also mutate two arguments at once
+LENIENT_EXC = True  # D-087: ignore a mutant where only one program raises (chosen on train+audit)
 MARK = "@@CASCADE_DIFF@@"
 
 
@@ -57,41 +59,65 @@ def _variants(value) -> list:
     if isinstance(value, bool):
         return [not value]
     if isinstance(value, int):
-        return [value + 1, value - 1, value * 2, 0, -value]
+        return [value + 1, value - 1, value * 2, 0, -value, value * 10 + 7, 1]
     if isinstance(value, float):
-        return [value + 0.5, -value, 0.0]
+        return [value + 0.5, -value, 0.0, value * 3.0]
     if isinstance(value, str):
-        return ["", value[::-1], value.upper(), value + value[:1]]
+        out = ["", value[::-1], value.upper(), value + value[:1], value.lower(),
+               value + " " + value, value[: max(1, len(value) // 2)]]
+        return [v for v in out if v != value]
     if isinstance(value, list):
         out = [[], value[::-1]]
         if value:
-            out.append(value + value[:1])
-        return out
+            out += [value + value[:1], value + value, value[:1]]
+            if all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in value):
+                out += [sorted(value), [x + 1 for x in value], [-x for x in value]]
+        return [v for v in out if v != value]
     if isinstance(value, tuple):
         return [value[::-1]]
     return []
 
 
-def probe_calls(question: str) -> list[str]:
-    """Source of the calls both programs are run on (originals first, then mutants)."""
+def _mutants(call: ast.Call) -> list[str]:
+    """Single-argument mutants, then (PAIR_MUTANTS) two arguments mutated together."""
+    args = [ast.literal_eval(a) for a in call.args]
+
+    def src(repl: dict[int, object]) -> str:
+        new = copy.deepcopy(call)
+        for i, v in repl.items():
+            new.args[i] = ast.parse(repr(v), mode="eval").body
+        return ast.unparse(new)
+
+    out = [src({i: v}) for i, a in enumerate(args) for v in _variants(a)]
+    if PAIR_MUTANTS:
+        for i in range(len(args)):
+            for j in range(i + 1, len(args)):
+                for vi, vj in zip(_variants(args[i]), _variants(args[j]), strict=False):
+                    out.append(src({i: vi, j: vj}))
+    return out
+
+
+def probe_calls(question: str, max_calls: int | None = None) -> list[str]:
+    """Source of the calls both programs are run on: the prompt's example calls first,
+    then their mutants taken round-robin across examples (so one example cannot use up
+    the budget)."""
+    cap = MAX_CALLS if max_calls is None else max_calls
     seen: list[str] = []
     base = _example_calls(question)
     for call in base:
-        src = ast.unparse(call)
-        if src not in seen:
-            seen.append(src)
-    for call in base:
-        args = [ast.literal_eval(a) for a in call.args]
-        for i, a in enumerate(args):
-            for v in _variants(a):
-                new = copy.deepcopy(call)
-                new.args[i] = ast.parse(repr(v), mode="eval").body
-                src = ast.unparse(new)
-                if src not in seen:
-                    seen.append(src)
-                if len(seen) >= MAX_CALLS:
+        s = ast.unparse(call)
+        if s not in seen:
+            seen.append(s)
+    queues = [_mutants(c) for c in base]
+    k = 0
+    while len(seen) < cap and any(k < len(q) for q in queues):
+        for q in queues:
+            if k < len(q) and q[k] not in seen:
+                seen.append(q[k])
+                if len(seen) >= cap:
                     return seen
-    return seen
+        k += 1
+    return seen[:cap]
 
 
 def _program(question: str, answer: str, calls: list[str]) -> str | None:
@@ -122,10 +148,13 @@ def _results(program: str, timeout_s: float) -> list[str] | None:
         return None
 
 
-def code_agree(question: str, a: str, b: str, timeout_s: float = 10.0) -> bool | None:
+def code_agree(question: str, a: str, b: str, timeout_s: float = 10.0,
+               lenient: bool | None = None) -> bool | None:
     calls = probe_calls(question)
     if not calls:
         return None
+    lenient = LENIENT_EXC if lenient is None else lenient
+    n_orig = len({ast.unparse(c) for c in _example_calls(question)})
     pa, pb = _program(question, a, calls), _program(question, b, calls)
     if pa is None or pb is None:
         return None
@@ -135,4 +164,14 @@ def code_agree(question: str, a: str, b: str, timeout_s: float = 10.0) -> bool |
     if ra is None or rb is None:
         return False  # one program does not even run: they disagree
     # Both raising the same exception on a mutant is agreement too (invalid input).
-    return ra == rb
+    if not lenient or len(ra) != len(rb):
+        return ra == rb
+    # Lenient (D-087): the prompt's own examples must match exactly; on a mutant, a
+    # difference counts only when both programs returned a value (a mutant may be an
+    # invalid input that two correct programs reject in different ways).
+    for k, (x, y) in enumerate(zip(ra, rb, strict=True)):
+        if x == y:
+            continue
+        if k < n_orig or not (x.startswith("EXC:") or y.startswith("EXC:")):
+            return False
+    return True

@@ -37,7 +37,14 @@ function Restart-Labels($why) {
     Write-Log "RESTART ($why) -> pid $($r.ProcessId)"
 }
 
+# Single instance: Task Scheduler re-launches this every 10 min (D-086); a second copy exits.
+$others = @(Get-CimInstance Win32_Process | Where-Object {
+    $_.ProcessId -ne $PID -and $_.Name -eq 'powershell.exe' -and $_.CommandLine -match 'label_watchdog' })
+if ($others.Count -gt 0) { exit 0 }
+if (Select-String -Path (Join-Path $root "runs\full_labels.log") -Pattern '^run ' -Quiet -ErrorAction SilentlyContinue) { exit 0 }
+
 Write-Log "watchdog started (min $MinPer10 per 10 min, workers $Workers)"
+if ((Get-Job).Count -eq 0) { Restart-Labels "start: no job running" }
 while ($true) {
     Start-Sleep -Seconds 300
     if (Select-String -Path (Join-Path $root "runs\full_labels.log") -Pattern '^run ' -Quiet -ErrorAction SilentlyContinue) {

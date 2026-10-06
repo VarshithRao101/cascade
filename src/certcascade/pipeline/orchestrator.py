@@ -357,8 +357,7 @@ class Pipeline:
             if vr.passed:
                 accept_reason = f"{vid} passed the answer from {sm.id}"
                 break
-            nxt = tp.next_on_fail(idx, escalations)
-            escalations += 1
+            nxt, escalations = tp.step_after_fail(idx, escalations)  # D-086: skip doomed checks
             tr.event(q, "escalate", "S7", from_executor=sm.id, to_executor=tp.executors[nxt],
                      reason=f"{vid} failed" + ("" if vr.applicable else " (not applicable)"),
                      escalation=escalations)
