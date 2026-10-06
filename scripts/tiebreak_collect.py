@@ -5,7 +5,7 @@ two cheap answers, that answer wins by majority; otherwise the item escalates as
 script only collects answers (no paid calls, nothing is written to the label database): it
 writes runs/tiebreak.db, resumable. The model name is an argument, never hard-coded.
 
-Usage: python scripts/tiebreak_collect.py --model <ollama model tag> [--items runs/tiebreak_items.json]
+Usage: python scripts/tiebreak_collect.py --model <ollama tag> [--items runs/tiebreak_items.json]
 """
 
 from __future__ import annotations
