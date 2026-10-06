@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>CASCADE Poster</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
   :root{ --gold:#f6bb22; --white:#f7f5f0; --gray:#c9c6bf; }
   *{margin:0;padding:0;box-sizing:border-box}
@@ -14,37 +14,37 @@
     font-family:'Montserrat',sans-serif;color:var(--white);text-align:center}
   .abs{position:absolute;left:0;right:0}
 
-  .bee{top:110px;display:flex;justify-content:center}
-  .bee img{height:200px;filter:drop-shadow(0 0 26px rgba(246,187,34,.45))}
-  .org{top:345px;font-weight:600;font-size:40px;letter-spacing:.5em;padding-left:.5em;color:var(--gold)}
-  .motto{top:414px;font-weight:500;font-size:24px;letter-spacing:.55em;padding-left:.55em;color:var(--gray)}
+  .poster *{text-shadow:0 2px 14px rgba(0,0,0,.95),0 0 3px rgba(0,0,0,.9)}
+  .bee{top:96px;display:flex;justify-content:center}
+  .bee img{height:196px;filter:drop-shadow(0 0 26px rgba(246,187,34,.45))}
+  .org{top:322px;font-weight:700;font-size:50px;letter-spacing:.42em;padding-left:.42em;color:var(--gold)}
+  .motto{top:400px;font-weight:600;font-size:31px;letter-spacing:.42em;padding-left:.42em;color:#fff}
 
-  .title{top:540px;display:flex;justify-content:center;align-items:flex-end;gap:84px;
-    font-weight:500;font-size:224px;height:160px;text-shadow:0 0 34px rgba(255,255,255,.25)}
-  .title span{display:block;line-height:.7;height:157px}
+  .title{top:525px;display:flex;justify-content:center;align-items:flex-end;gap:84px;
+    font-weight:600;font-size:224px;height:160px}
+  .title span{display:block;line-height:.7;height:157px;text-shadow:0 0 30px rgba(255,255,255,.25)}
   .title svg{display:block;height:157px;filter:drop-shadow(0 0 22px rgba(246,187,34,.6))}
 
-  .tag{top:782px;font-weight:500;font-size:40px;letter-spacing:.6em;padding-left:.6em}
-  .tag b{font-weight:600;color:var(--gold)}
+  .tag{top:770px;font-weight:600;font-size:52px;letter-spacing:.45em;padding-left:.45em;color:#fff}
+  .tag b{font-weight:700;color:var(--gold)}
 
-  /* brief, top-right empty space beside the stairs */
-  .brief{position:absolute;top:960px;right:120px;width:560px;text-align:left;
-    border-left:3px solid var(--gold);padding:6px 0 6px 40px}
-  .brief small{display:block;font-weight:600;font-size:22px;letter-spacing:.42em;color:var(--gold);margin-bottom:26px}
-  .brief p{font-weight:400;font-size:29px;line-height:1.62;color:var(--white);text-shadow:0 2px 12px #000}
-  .brief p b{font-weight:600;color:var(--gold)}
+  .brief{position:absolute;top:930px;right:90px;width:680px;text-align:left;
+    background:rgba(0,0,0,.62);border-left:5px solid var(--gold);border-radius:0 18px 18px 0;padding:34px 40px 36px 44px}
+  .brief small{display:block;font-weight:700;font-size:28px;letter-spacing:.3em;color:var(--gold);margin-bottom:22px}
+  .brief p{font-weight:500;font-size:37px;line-height:1.5;color:#fff}
+  .brief p b{font-weight:700;color:var(--gold)}
 
-  .verbs{top:2585px;font-weight:500;font-size:30px;letter-spacing:.5em;padding-left:.5em;color:var(--white)}
+  .verbs{top:2566px;font-weight:600;font-size:42px;letter-spacing:.34em;padding-left:.34em;color:#fff}
   .verbs i{font-style:normal;color:var(--gold)}
-  .badge{top:2665px;display:flex;justify-content:center}
-  .badge span{display:inline-flex;align-items:center;gap:22px;padding:18px 40px 18px 44px;
-    border:2px solid var(--gold);border-radius:60px;background:rgba(246,187,34,.08);
-    font-weight:600;font-size:25px;letter-spacing:.4em;color:var(--gold);box-shadow:0 0 34px rgba(246,187,34,.25)}
-  .badge span::before{content:"";width:14px;height:14px;border-radius:50%;background:var(--gold);box-shadow:0 0 14px var(--gold)}
-  .badge em{font-style:normal;color:var(--white)}
-  .mark{top:2782px;display:flex;justify-content:center}
-  .credit{top:2852px;font-weight:500;font-size:24px;letter-spacing:.5em;padding-left:.5em;color:var(--gray)}
-  .credit2{top:2902px;font-weight:600;font-size:30px;letter-spacing:.5em;padding-left:.5em;color:var(--gold)}
+  .badge{top:2652px;display:flex;justify-content:center}
+  .badge span{display:inline-flex;align-items:center;gap:24px;padding:20px 46px 20px 46px;
+    border:3px solid var(--gold);border-radius:60px;background:rgba(0,0,0,.6);
+    font-weight:700;font-size:34px;letter-spacing:.24em;color:var(--gold);box-shadow:0 0 34px rgba(246,187,34,.3)}
+  .badge span::before{content:"";width:16px;height:16px;border-radius:50%;background:var(--gold);box-shadow:0 0 14px var(--gold)}
+  .badge em{font-style:normal;color:#fff}
+  .mark{top:2778px;display:flex;justify-content:center}
+  .credit{top:2836px;font-weight:600;font-size:31px;letter-spacing:.3em;padding-left:.3em;color:#fff}
+  .credit2{top:2894px;font-weight:700;font-size:42px;letter-spacing:.38em;padding-left:.38em;color:var(--gold)}
 </style>
 </head>
 <body>
@@ -80,7 +80,7 @@
 
   <!-- CASCADE symbol: three descending bars -->
   <div class="abs mark">
-    <svg viewBox="0 0 32 22" width="72" height="50"><path d="M7 3h18M10 11h12M13 19h6" stroke="#f6bb22" stroke-width="3" stroke-linecap="round" fill="none"/></svg>
+    <svg viewBox="0 0 32 22" width="60" height="41"><path d="M7 3h18M10 11h12M13 19h6" stroke="#f6bb22" stroke-width="3" stroke-linecap="round" fill="none"/></svg>
   </div>
   <div class="abs credit">AN INTERNAL RESEARCH INITIATIVE BY</div>
   <div class="abs credit2">BEE SOCIETY</div>
