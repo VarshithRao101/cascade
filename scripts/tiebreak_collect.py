@@ -18,14 +18,22 @@ import time
 from pathlib import Path
 
 from certcascade.config.schema import ProviderConfig, SubModelConfig
-from certcascade.core.types import ExecTask
+from certcascade.core.types import ExecTask, Message
 from certcascade.evalkit.datasets import load_split
 from certcascade.evalkit.grading import grade
-from certcascade.evalkit.prompts import build_messages
+from certcascade.evalkit.prompts import FORMAT
 from certcascade.executors.api_llm import LiteLLMExecutor
 from certcascade.pipeline.execution import execute_with_guard
 
 ORDER = ["validation", "calibration", "audit", "train"]  # most useful first
+# A small model must be allowed to reason: the shared "shortest form" pre-prompt makes it
+# answer without working and score far lower (3 of 3 wrong in the smoke test, 2026-10-06).
+REASON = "Work through the problem step by step, briefly, then finish as instructed. "
+
+
+def messages(it) -> list[Message]:
+    return [Message(role="system", content=REASON + FORMAT[it.grading]),
+            Message(role="user", content=it.question)]
 
 
 def main() -> int:
@@ -58,7 +66,7 @@ def main() -> int:
             items[key] = {it.id: it for it in load_split(*key)}
         it = items[key][r["id"]]
         t0 = time.time()
-        task = ExecTask(query_id=f"{it.id}|tb", messages=build_messages(it), meta={},
+        task = ExecTask(query_id=f"{it.id}|tb", messages=messages(it), meta={},
                         max_tokens=a.max_tokens)
         try:
             res, rounds = execute_with_guard(ex, task)
