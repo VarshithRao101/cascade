@@ -4,9 +4,9 @@
 <meta charset="utf-8">
 <title>CASCADE Poster</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;500;600&display=swap" rel="stylesheet">
 <style>
-  :root{ --gold:#f2b51c; --white:#f4f2ee; --gray:#8d8b86; }
+  :root{ --gold:#f6bb22; --white:#f7f5f0; --gray:#c9c6bf; }
   *{margin:0;padding:0;box-sizing:border-box}
   html,body{background:#000}
   .poster{position:relative;width:2000px;height:3000px;overflow:hidden;
@@ -14,24 +14,37 @@
     font-family:'Montserrat',sans-serif;color:var(--white);text-align:center}
   .abs{position:absolute;left:0;right:0}
 
-  .bee{top:140px;display:flex;justify-content:center}
-  .bee svg{width:136px;height:136px;filter:drop-shadow(0 0 18px rgba(242,181,28,.35))}
-  .org{top:308px;font-weight:500;font-size:34px;letter-spacing:.52em;padding-left:.52em;color:var(--gold)}
-  .motto{top:372px;font-weight:400;font-size:19px;letter-spacing:.6em;padding-left:.6em;color:var(--gray)}
+  .bee{top:110px;display:flex;justify-content:center}
+  .bee img{height:200px;filter:drop-shadow(0 0 26px rgba(246,187,34,.45))}
+  .org{top:345px;font-weight:600;font-size:40px;letter-spacing:.5em;padding-left:.5em;color:var(--gold)}
+  .motto{top:414px;font-weight:500;font-size:24px;letter-spacing:.55em;padding-left:.55em;color:var(--gray)}
 
-  .title{top:500px;display:flex;justify-content:center;align-items:flex-end;gap:84px;
-    font-weight:400;font-size:224px;height:160px;text-shadow:0 0 34px rgba(255,255,255,.22)}
+  .title{top:540px;display:flex;justify-content:center;align-items:flex-end;gap:84px;
+    font-weight:500;font-size:224px;height:160px;text-shadow:0 0 34px rgba(255,255,255,.25)}
   .title span{display:block;line-height:.7;height:157px}
-  .title svg{display:block;height:157px;filter:drop-shadow(0 0 22px rgba(242,181,28,.55))}
+  .title svg{display:block;height:157px;filter:drop-shadow(0 0 22px rgba(246,187,34,.6))}
 
-  .tag{top:742px;font-weight:400;font-size:38px;letter-spacing:.62em;padding-left:.62em}
-  .tag b{font-weight:500;color:var(--gold)}
+  .tag{top:782px;font-weight:500;font-size:40px;letter-spacing:.6em;padding-left:.6em}
+  .tag b{font-weight:600;color:var(--gold)}
 
-  .verbs{top:2618px;font-weight:400;font-size:24px;letter-spacing:.58em;padding-left:.58em;color:#bdbab3}
+  /* brief, top-right empty space beside the stairs */
+  .brief{position:absolute;top:960px;right:120px;width:560px;text-align:left;
+    border-left:3px solid var(--gold);padding:6px 0 6px 40px}
+  .brief small{display:block;font-weight:600;font-size:22px;letter-spacing:.42em;color:var(--gold);margin-bottom:26px}
+  .brief p{font-weight:400;font-size:29px;line-height:1.62;color:var(--white);text-shadow:0 2px 12px #000}
+  .brief p b{font-weight:600;color:var(--gold)}
+
+  .verbs{top:2585px;font-weight:500;font-size:30px;letter-spacing:.5em;padding-left:.5em;color:var(--white)}
   .verbs i{font-style:normal;color:var(--gold)}
-  .mark{top:2706px;display:flex;justify-content:center}
-  .credit{top:2786px;font-weight:400;font-size:21px;letter-spacing:.56em;padding-left:.56em}
-  .credit2{top:2838px;font-weight:500;font-size:25px;letter-spacing:.56em;padding-left:.56em;color:var(--gold)}
+  .badge{top:2665px;display:flex;justify-content:center}
+  .badge span{display:inline-flex;align-items:center;gap:22px;padding:18px 40px 18px 44px;
+    border:2px solid var(--gold);border-radius:60px;background:rgba(246,187,34,.08);
+    font-weight:600;font-size:25px;letter-spacing:.4em;color:var(--gold);box-shadow:0 0 34px rgba(246,187,34,.25)}
+  .badge span::before{content:"";width:14px;height:14px;border-radius:50%;background:var(--gold);box-shadow:0 0 14px var(--gold)}
+  .badge em{font-style:normal;color:var(--white)}
+  .mark{top:2782px;display:flex;justify-content:center}
+  .credit{top:2852px;font-weight:500;font-size:24px;letter-spacing:.5em;padding-left:.5em;color:var(--gray)}
+  .credit2{top:2902px;font-weight:600;font-size:30px;letter-spacing:.5em;padding-left:.5em;color:var(--gold)}
 </style>
 </head>
 <body>
@@ -40,19 +53,7 @@
 </defs></svg>
 <div class="poster">
 
-  <!-- Bee Society mark (geometric, no circle/box) -->
-  <div class="abs bee">
-    <svg viewBox="0 0 100 100" aria-label="Bee Society">
-      <g stroke="url(#gg)" stroke-width="3.2" stroke-linecap="round"><path d="M45 21 L38 9"/><path d="M55 21 L62 9"/></g>
-      <circle cx="38" cy="9" r="3.2" fill="#ffd34d"/><circle cx="62" cy="9" r="3.2" fill="#ffd34d"/>
-      <circle cx="29" cy="44" r="15" fill="url(#gg)"/><circle cx="71" cy="44" r="15" fill="url(#gg)"/>
-      <circle cx="50" cy="27" r="8.5" fill="url(#gg)" stroke="#000" stroke-width="3"/>
-      <path d="M50 36 C61 36 66 44 66 54 C66 66 58 76 50 86 C42 76 34 66 34 54 C34 44 39 36 50 36 Z" fill="url(#gg)" stroke="#000" stroke-width="3.4"/>
-      <rect x="33" y="50" width="34" height="5" fill="#000"/>
-      <rect x="35" y="62" width="30" height="5" fill="#000"/>
-      <rect x="47.5" y="40" width="5" height="10" fill="#000"/>
-    </svg>
-  </div>
+  <div class="abs bee"><img src="bee_gold.png" alt="Bee Society"></div>
   <div class="abs org">BEE SOCIETY</div>
   <div class="abs motto">RESEARCH &nbsp;·&nbsp; INNOVATE &nbsp;·&nbsp; BUILD</div>
 
@@ -68,11 +69,18 @@
   </div>
   <div class="abs tag">A NEW WAY <b>AI</b> THINKS</div>
 
+  <div class="brief">
+    <small>WHAT IT IS</small>
+    <p>CASCADE scores every query and sends it to the <b>cheapest model</b> that can answer it well.</p>
+    <p style="margin-top:22px">Every answer is <b>verified</b> and escalated only when needed, under a <b>certified error limit</b> that heals itself when models change.</p>
+  </div>
+
   <div class="abs verbs">ROUTE &nbsp;<i>·</i>&nbsp; VERIFY &nbsp;<i>·</i>&nbsp; ESCALATE &nbsp;<i>·</i>&nbsp; HEAL</div>
+  <div class="abs badge"><span>MCP SERVER <em>·</em> COMING SOON</span></div>
 
   <!-- CASCADE symbol: three descending bars -->
   <div class="abs mark">
-    <svg viewBox="0 0 32 22" width="92" height="63"><path d="M7 3h18M10 11h12M13 19h6" stroke="#f2b51c" stroke-width="3" stroke-linecap="round" fill="none"/></svg>
+    <svg viewBox="0 0 32 22" width="72" height="50"><path d="M7 3h18M10 11h12M13 19h6" stroke="#f6bb22" stroke-width="3" stroke-linecap="round" fill="none"/></svg>
   </div>
   <div class="abs credit">AN INTERNAL RESEARCH INITIATIVE BY</div>
   <div class="abs credit2">BEE SOCIETY</div>
