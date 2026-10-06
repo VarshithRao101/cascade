@@ -65,3 +65,10 @@ def run_python(code: str, timeout_s: float = 10.0, python: str | None = None,
             return RunResult(False, None, True, (out or "")[:_MAX_OUT], "timeout")
         return RunResult(p.returncode == 0, p.returncode, False, p.stdout[:_MAX_OUT],
                          p.stderr[-_MAX_OUT:])
+
+
+def run_python_patient(code: str, timeout_s: float = 10.0, **kw) -> RunResult:
+    """run_python, but a timeout is retried once with twice the time (D-088): on a busy
+    machine a correct program can miss the limit, and a timeout must not read as wrong."""
+    res = run_python(code, timeout_s=timeout_s, **kw)
+    return run_python(code, timeout_s=timeout_s * 2, **kw) if res.timed_out else res

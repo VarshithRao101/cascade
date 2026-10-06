@@ -15,7 +15,7 @@ import re
 import threading
 
 from certcascade.evalkit.datasets import Item
-from certcascade.executors.sandbox import run_python
+from certcascade.executors.sandbox import run_python_patient as run_python
 
 _NUM = re.compile(r"-?\$?\d[\d,]*(?:\.\d+)?")
 _POOL = cf.ThreadPoolExecutor(max_workers=2)

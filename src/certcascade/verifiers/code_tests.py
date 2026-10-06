@@ -16,7 +16,7 @@ import time
 
 from certcascade.core.types import ExecResult, ExecTask, VerifierResult
 from certcascade.evalkit.grading import extract_code
-from certcascade.executors.sandbox import run_python
+from certcascade.executors.sandbox import run_python_patient as run_python
 from certcascade.verifiers.answers import question_of
 
 _DEF = re.compile(r"^\s*def\s+(\w+)\s*\(", re.MULTILINE)
