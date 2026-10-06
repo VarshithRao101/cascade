@@ -277,7 +277,8 @@ def calibrate(train: Sequence[CalPoint], cal: Sequence[CalPoint], executors: lis
               epsilon: float, delta: float, guarantee: str = "G-rel", margin: bool = True,
               min_family_n: int = 100, estimator_version: str = "",
               pairings: dict[str, dict[str, str]] | None = None,
-              max_escalations: int = 2, prune: bool | None = None) -> CalibratedPolicy:
+              max_escalations: int = 2, prune: bool | None = None,
+              tiebreak: bool = False) -> CalibratedPolicy:
     """Calibrate every task family. `pairings` ({family: {executor: verifier}}, N1) adds
     verify-and-escalate candidates for that family. `prune` (default PRUNE_DOMINATED) gives
     each family its own ladder without TRAIN-dominated executors (D-085)."""
@@ -294,7 +295,7 @@ def calibrate(train: Sequence[CalPoint], cal: Sequence[CalPoint], executors: lis
         ladders[fam] = ladder
         pair = {e: v for e, v in (pairings.get(fam) or {}).items() if e in ladder} or None
         pol = calibrate_family(tr, ca, ladder, epsilon, d_fam, guarantee, margin, fam,
-                               pair, max_escalations)
+                               pair, max_escalations, tiebreak)
         tasks[fam] = pol
         if fam == "pooled":
             for t in members:
@@ -303,11 +304,12 @@ def calibrate(train: Sequence[CalPoint], cal: Sequence[CalPoint], executors: lis
                                       pooled_into="pooled", note="pooled family",
                                       verify=pol.verify, pairing=dict(pol.pairing),
                                       max_escalations=max_escalations,
-                                      redundant=[list(r) for r in pol.redundant])
+                                      redundant=[list(r) for r in pol.redundant],
+                                      tiebreak=pol.tiebreak)
     cal_hash = sha("|".join(sorted(p.item_id for p in cal)), 16)
     return CalibratedPolicy(tasks, estimator_version, cal_hash,
                             meta={"epsilon": epsilon, "delta": delta, "families": families,
                                   "delta_per_family": d_fam, "guarantee": guarantee,
                                   "grid_step": GRID_STEP, "margin": margin,
                                   "pairings": pairings, "ladders": ladders, "prune": prune,
-                                  "max_escalations": max_escalations})
+                                  "max_escalations": max_escalations, "tiebreak": tiebreak})
