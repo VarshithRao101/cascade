@@ -69,6 +69,7 @@ Silent swaps replayed from the label matrix (old executor silently serves the ne
 | D-082 composite verifiers | single -> composite | N1 exceedances 2/20 -> 0/20 at equal cost | small, keep |
 | D-085 ladder pruning | full ladder -> train-pruned | $1.58 -> $1.37/1k (-13%), 92.1% -> 91.8% (-1 item), 0/20 exceedances kept; code certified for cheap tiers for the first time (thin margin) | **justified** (re-confirm on test split) |
 | D-086 skip doomed checks + D-087 code tests v2 | on top of D-085 | $1.37 -> $1.30/1k, accuracy 91.8% unchanged, silent failures 3.6% -> 3.3%; re-splits 1/20 raw (0 significant, within delta) | **justified** (cost only; re-confirm on test split) |
+| D-089 local tie-break (qwen2.5:3b, laptop GPU) | off -> certified per family | $1.30 -> $0.99/1k (74% below strong-only), 91.8% -> 91.3%, silent failures 3.3% -> 6.0%, re-splits 0/20 | **justified** (cost; stronger voter should recover accuracy) |
 | N5 data canaries | built-in -> data | 0/4 -> 4/4 swaps detected | **justified** (false-alarm rate of data canaries not yet measured) |
 | N5 carry-over recertification | full -> carry-over | 73-77% fewer labels | **justified** |
 | N2 session hysteresis | - | not measured on real models (needs a paid switch-matrix run) | unproven |
