@@ -41,20 +41,23 @@ function Restart-Labels($why) {
 $others = @(Get-CimInstance Win32_Process | Where-Object {
     $_.ProcessId -ne $PID -and $_.Name -eq 'powershell.exe' -and $_.CommandLine -match 'label_watchdog' })
 if ($others.Count -gt 0) { exit 0 }
-if (Select-String -Path (Join-Path $root "runs\full_labels.log") -Pattern '^run ' -Quiet -ErrorAction SilentlyContinue) { exit 0 }
+# Done only when every label exists. (The log keeps old runs: a "run ... done=" summary line
+# also appears when a run stops early, e.g. its provider circuit opened. 2026-10-06.)
+$rate0, $total0 = Get-Rate
+if ($total0 -ge 12020) { exit 0 }
 
 Write-Log "watchdog started (min $MinPer10 per 10 min, workers $Workers)"
 if ((Get-Job).Count -eq 0) { Restart-Labels "start: no job running" }
 while ($true) {
     Start-Sleep -Seconds 300
-    if (Select-String -Path (Join-Path $root "runs\full_labels.log") -Pattern '^run ' -Quiet -ErrorAction SilentlyContinue) {
-        Write-Log "label run finished; watchdog exits"; break
-    }
     $rate, $total = Get-Rate
     $alive = (Get-Job).Count -gt 0
     $since = ((Get-Date) - $lastRestart).TotalMinutes
     Write-Log "check: total $total, last 10 min $rate, alive $alive"
     if ($total -ge 12020) { Write-Log "all labels done; watchdog exits"; break }
-    if (-not $alive) { Restart-Labels "job not running" ; continue }
+    if (-not $alive) {  # died or stopped early (circuit open): cool down 10 min, then resume
+        if ($since -ge 10) { Restart-Labels "job not running" } else { Write-Log "job not running; cooling down" }
+        continue
+    }
     if ($rate -ge 0 -and $rate -lt $MinPer10 -and $since -ge 15) { Restart-Labels "slow: $rate in 10 min" }
 }
