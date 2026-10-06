@@ -77,7 +77,7 @@ em = g.nodes.new("ShaderNodeEmission")
 em.inputs["Color"].default_value = (1.0, 0.56, 0.10, 1)
 info = g.nodes.new("ShaderNodeObjectInfo")
 mr = g.nodes.new("ShaderNodeMapRange")
-mr.inputs["To Min"].default_value = 6; mr.inputs["To Max"].default_value = 40
+mr.inputs["To Min"].default_value = 2.5; mr.inputs["To Max"].default_value = 14
 g.links.new(info.outputs["Random"], mr.inputs["Value"])
 geo = g.nodes.new("ShaderNodeNewGeometry")
 sep = g.nodes.new("ShaderNodeSeparateXYZ")
@@ -93,7 +93,7 @@ g.links.new(em.outputs[0], out.inputs["Surface"])
 spark = bpy.data.materials.new("Spark"); spark.use_nodes = True
 s = spark.node_tree; s.nodes.clear()
 so = s.nodes.new("ShaderNodeOutputMaterial"); se = s.nodes.new("ShaderNodeEmission")
-se.inputs["Color"].default_value = (1.0, 0.66, 0.2, 1); se.inputs["Strength"].default_value = 30
+se.inputs["Color"].default_value = (1.0, 0.66, 0.2, 1); se.inputs["Strength"].default_value = 12
 s.links.new(se.outputs[0], so.inputs["Surface"])
 
 # glowing landing pad: concentric rounded rings, brightest at the centre
@@ -121,7 +121,7 @@ rings = node_math("FRACT", node_math("MULTIPLY", d, val=14.0))
 line = node_math("LESS_THAN", node_math("ABSOLUTE", node_math("SUBTRACT", rings, val=0.5)), val=0.07)
 core = node_math("POWER", node_math("SUBTRACT", node_math("MULTIPLY", d, val=-2.0), val=-1.0), val=2.2)  # (1-2d)^2.2
 strength = node_math("MULTIPLY", node_math("ADD", node_math("MULTIPLY", line, val=1.6), node_math("MULTIPLY", core, val=0.35)), core)
-strength = node_math("MULTIPLY", strength, val=14.0)
+strength = node_math("MULTIPLY", strength, val=6.0)
 p.links.new(strength, pe.inputs["Strength"])
 mix.inputs[0].default_value = 0.85
 p.links.new(pg.outputs[0], mix.inputs[1]); p.links.new(pe.outputs[0], mix.inputs[2])
@@ -250,21 +250,21 @@ def area(name, loc, rot, size, energy, color):
     o = bpy.data.objects.new(name, ld); o.location = loc; o.rotation_euler = rot
     sc.collection.objects.link(o)
 # soft sheen on plate tops (behind, above)
-area("Sheen", (2, 14, 9), (math.radians(-58), 0, 0), (26, 6), 900, (0.85, 0.86, 0.9))
+area("Sheen", (2, 14, 9), (math.radians(-58), 0, 0), (26, 6), 160, (0.85, 0.86, 0.9))
 # faint warm rim from the left
-area("Rim", (-12, -2, 6), (0, math.radians(-60), 0), (4, 8), 120, (1.0, 0.8, 0.55))
+area("Rim", (-12, -2, 6), (0, math.radians(-60), 0), (4, 8), 25, (1.0, 0.8, 0.55))
 
 # ---------- camera ----------
 cam_d = bpy.data.cameras.new("Cam"); cam_d.lens = 46
 cam_d.sensor_fit = "VERTICAL"
 cam = bpy.data.objects.new("Cam", cam_d); sc.collection.objects.link(cam); sc.camera = cam
-target = Vector((2.6, -0.6, 1.2))
-cam.location = Vector((-5.2, -13.5, 9.0))
+target = Vector((2.4, -0.6, 1.4))
+cam.location = Vector((-8.5, -21.0, 11.5))
 cam.rotation_euler = (target - cam.location).to_track_quat("-Z", "Y").to_euler()
-cam_d.shift_y = -0.14
+cam_d.shift_y = 0.13
 cam_d.dof.use_dof = True
 cam_d.dof.focus_distance = (target - cam.location).length
-cam_d.dof.aperture_fstop = 7.0
+cam_d.dof.aperture_fstop = 9.0
 
 bpy.ops.render.render(write_still=True)
 print("WROTE", OUT)
