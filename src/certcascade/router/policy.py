@@ -40,6 +40,17 @@ class TaskPolicy:
     # D-086: [e, p] pairs where e is checked by agreement with p AND p by agreement with e.
     # After e fails, p's check compares the same two answers and must fail too: skip p.
     redundant: list[list[str]] = field(default_factory=list)
+    # D-089: after a failed symmetric agreement check ([e, p] in `redundant`), a free local
+    # model votes; if it agrees with exactly one of the two answers, that answer is delivered.
+    tiebreak: bool = False
+
+    def tiebreak_after(self, idx: int) -> str | None:
+        """Partner executor whose answer the local vote can choose against executor idx's,
+        or None when no tie-break applies at this step."""
+        if not (self.verify and self.tiebreak):
+            return None
+        e = self.executors[idx]
+        return next((p for a, p in self.redundant if a == e), None)
 
     def verifier_for(self, idx: int) -> str | None:
         if not self.verify or idx >= len(self.executors) - 1:

@@ -55,6 +55,11 @@ class CalPoint:
     # N1 (P4): verifier verdict / cost on each executor's answer: {executor: {verifier: x}}
     vpass: dict[str, dict[str, int]] = field(default_factory=dict)
     vcost: dict[str, dict[str, float]] = field(default_factory=dict)
+    # D-089 tie-break: the cheap executor whose answer the local model agrees with (exactly
+    # one of the disagreeing pair), None if no majority; tb_known = a local answer exists.
+    tb: str | None = None
+    tb_known: bool = False
+    tb_cost: float = 0.0
 
 
 @dataclass
@@ -71,7 +76,7 @@ def simulate(p: CalPoint, pol: TaskPolicy, entry: int | None = None) -> Outcome:
     labels (exact replay; the online pipeline applies the same rule). `entry` overrides
     the routed entry executor (used to precompute per-entry outcomes)."""
     i = pol.route(p.score, p.uncertainty)[0] if entry is None else entry
-    entry, cost, esc = i, 0.0, 0
+    entry, cost, esc, voted = i, 0.0, 0, False
     while True:
         ex = pol.executors[i]
         cost += p.cost[ex]
@@ -81,7 +86,26 @@ def simulate(p: CalPoint, pol: TaskPolicy, entry: int | None = None) -> Outcome:
         cost += p.vcost.get(ex, {}).get(vid, 0.0)
         if p.vpass.get(ex, {}).get(vid, 0):
             return Outcome(ex, cost, esc, True, entry)
+        partner = pol.tiebreak_after(i)
+        if partner is not None and not voted:  # D-089: one local vote per item
+            voted = True
+            cost += p.tb_cost
+            if p.tb in (ex, partner):  # the partner's answer was already paid as the check
+                return Outcome(p.tb, cost, esc, True, entry)
         i, esc = pol.step_after_fail(i, esc)
+
+
+def needs_tiebreak(p: CalPoint, pol: TaskPolicy) -> bool:
+    """True when the policy's path for p can reach a tie-break vote (used to require that
+    every such calibration item has a recorded local answer before certifying)."""
+    pv = TaskPolicy(pol.task_type, pol.executors, pol.cuts, pol.margin, verify=True,
+                    pairing=pol.pairing, max_escalations=pol.max_escalations,
+                    redundant=pol.redundant, tiebreak=True)
+    for i in range(len(pol.executors) - 1):
+        vid = pv.verifier_for(i)
+        if vid and pv.tiebreak_after(i) and not p.vpass.get(pol.executors[i], {}).get(vid, 0):
+            return True
+    return False
 
 
 def _loss(p: CalPoint, ex: str, strongest: str, guarantee: str) -> int:
@@ -116,12 +140,13 @@ def candidate_cuts(n_exec: int, step: float = GRID_STEP) -> list[tuple[float, ..
 
 
 def _fast_evaluator(points: Sequence[CalPoint], mk, executors: list[str]):
-    """c=(cuts, verify) -> (k losses, mean cost), identical to evaluate_policy(points, mk(c))."""
+    """c=(cuts, mode) -> (k losses, mean cost), identical to evaluate_policy(points, mk(c)).
+    mode: 0 / False = route only, 1 / True = verify-and-escalate, 2 = verify + tie-break."""
     E = len(executors)
-    tables: dict[bool, list[list[tuple[int, float]]]] = {}
+    tables: dict[int, list[list[tuple[int, float]]]] = {}
     routes: dict[tuple, list[int]] = {}
 
-    def table(verify: bool) -> list[list[tuple[int, float]]]:
+    def table(verify: int) -> list[list[tuple[int, float]]]:
         if verify not in tables:
             pol = mk(((0.0,) * (E - 1), verify))
             strongest = executors[-1]
@@ -154,21 +179,29 @@ def calibrate_family(train: Sequence[CalPoint], cal: Sequence[CalPoint], executo
                      epsilon: float, delta_family: float, guarantee: str = "G-rel",
                      margin: bool = True, task_type: str = "?",
                      pairing: dict[str, str] | None = None,
-                     max_escalations: int = 2) -> TaskPolicy:
-    """Candidates = cut vectors x {no verification, verify-and-escalate with `pairing`}
-    (the latter only when a pairing exists). One fixed sequence over all of them; the
-    certificate is on the delivered answer of the whole pipeline (N1, end to end)."""
+                     max_escalations: int = 2, tiebreak: bool = False) -> TaskPolicy:
+    """Candidates = cut vectors x {no verification, verify-and-escalate with `pairing`,
+    verify-and-escalate + local tie-break (D-089)} (verify modes only when a pairing exists;
+    tie-break only when `tiebreak` and every calibration item that can reach a vote has a
+    recorded local answer). One fixed sequence over all of them; the certificate is on the
+    delivered answer of the whole pipeline (N1, end to end)."""
     pairing = dict(pairing or {})
     redundant = redundant_pairs(pairing) if SKIP_REDUNDANT else []
 
     def mk(c) -> TaskPolicy:
-        cuts, verify = c
+        cuts, mode = c
+        verify = bool(mode)
         return TaskPolicy(task_type, executors, list(cuts), margin=margin, epsilon=epsilon,
                           delta=delta_family, guarantee=guarantee, verify=verify,
                           pairing=pairing if verify else {}, max_escalations=max_escalations,
-                          redundant=redundant if verify else [])
+                          redundant=redundant if verify else [], tiebreak=mode == 2)
 
-    modes = [False, True] if pairing and max_escalations >= 1 else [False]
+    modes: list = [False, True] if pairing and max_escalations >= 1 else [False]
+    if tiebreak and True in modes and redundant:
+        probe = mk(((0.0,) * (len(executors) - 1), 2))
+        need = [p for p in cal if needs_tiebreak(p, probe)]
+        if need and all(p.tb_known for p in need):
+            modes.append(2)
     cands = [(c, v) for c in candidate_cuts(len(executors)) for v in modes]
     # Outcomes depend only on (entry executor, mode), so precompute them once per point;
     # a candidate then costs one routing pass (same numbers as evaluate_policy).
