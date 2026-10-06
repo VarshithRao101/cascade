@@ -41,6 +41,7 @@ def main() -> int:
     ap.add_argument("--model", required=True)
     ap.add_argument("--tb-db", default="runs/tiebreak.db")
     ap.add_argument("--splits", default="calibration,validation")
+    ap.add_argument("--families", default="math,factual,code", help="families using tie-break")
     a = ap.parse_args()
 
     rt = build_runtime(a.config_dir)
@@ -78,7 +79,8 @@ def main() -> int:
             base_ex, base_cost = o.executor, o.cost
             new_ex, new_cost = base_ex, base_cost
             cheap_entry = tp.executors[o.entry] in ("t1a", "t1b")
-            if o.escalations > 0 and base_ex == strong and cheap_entry:
+            use_fam = FAM[ds_of[p.item_id]] in a.families.split(",")
+            if o.escalations > 0 and base_ex == strong and cheap_entry and use_fam:
                 if p.item_id not in tb:
                     missing += 1
                 else:
