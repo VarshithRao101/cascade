@@ -28,6 +28,7 @@ from certcascade.core.types import (
     CellKey,
     CertificateSummary,
     CostRow,
+    ExecResult,
     ExecTask,
     Message,
     RouteDecision,
@@ -65,6 +66,7 @@ class Pipeline:
         self.db = db
         self.executors = executors
         self.verifiers = verifiers
+        self.tiebreaker = None  # D-089 local voter, set by build_runtime when configured
         self.registry = registry
         self.ledger = ledger
         self.pricer = pricer
@@ -333,6 +335,7 @@ class Pipeline:
                      and self.flags.on("n1.verify"))
         if not verify_on:
             tr.event(q, "stage.skip", "S7", reason="cell has no paired verifier")
+        voted = False
         while verify_on:
             vid = tp.verifier_for(idx)
             if vid is None:
@@ -357,6 +360,29 @@ class Pipeline:
             if vr.passed:
                 accept_reason = f"{vid} passed the answer from {sm.id}"
                 break
+            # D-089: the two cheap answers disagree -> one free local vote (2 of 3 wins).
+            partner = tp.tiebreak_after(idx) if self.tiebreaker is not None else None
+            pres = vr.evidence.get("partner_result") if partner else None
+            if partner and pres and not voted:
+                voted = True
+                tv = self.tiebreaker.vote(task, result.text, pres.get("text", ""))
+                rows.append(self._row(rid, req, "S7", "tiebreak", "verifier",
+                                      executor_id=self.tiebreaker.id, tokens_in=tv.tokens_in,
+                                      tokens_out=tv.tokens_out, cost_usd=tv.cost_usd,
+                                      latency_ms=tv.latency_ms, energy_j=tv.energy_j,
+                                      energy_kind="estimate", cell_id=key.cell_id,
+                                      extra={"choice": tv.choice, "pair": [sm.id, partner]}))
+                tr.event(q, "tiebreak", "S7", executor=sm.id, partner=partner, choice=tv.choice)
+                if tv.choice == "a":
+                    attempts[-1][2:] = ["verified", "tiebreak"]
+                    accept_reason = f"local tie-break agreed with {sm.id} (2 of 3)"
+                    break
+                if tv.choice == "b":
+                    result = ExecResult(**pres)
+                    tier, sm = self.cfg.models.submodel(partner)
+                    attempts.append([sm.id, result.text, "verified", "tiebreak"])
+                    accept_reason = f"local tie-break agreed with {partner} (2 of 3)"
+                    break
             nxt, escalations = tp.step_after_fail(idx, escalations)  # D-086: skip doomed checks
             tr.event(q, "escalate", "S7", from_executor=sm.id, to_executor=tp.executors[nxt],
                      reason=f"{vid} failed" + ("" if vr.applicable else " (not applicable)"),

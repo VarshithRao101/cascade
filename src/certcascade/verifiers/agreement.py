@@ -49,4 +49,5 @@ class AgreementVerifier:
             verifier_id=self.id, passed=bool(agree), applicable=agree is not None,
             cost_usd=cost, tokens_in=second.tokens_in, tokens_out=second.tokens_out,
             latency_ms=(time.perf_counter() - t0) * 1000,
-            evidence={"partner": self.partner.id, "agree": agree})
+            evidence={"partner": self.partner.id, "agree": agree,
+                      "partner_result": second.model_dump()})  # D-089 tie-break may deliver it

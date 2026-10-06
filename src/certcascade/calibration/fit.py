@@ -33,6 +33,9 @@ ORDER_BY = "risk"  # fixed-sequence order: "risk" (D-041, P4) or "cost" (P2 orig
 SKIP_REDUNDANT = True  # D-086 ablation flag: skip an agreement check that must fail
 # verifier id -> partner executor for every `agreement` verifier; filled by build_verifiers.
 AGREE_PARTNERS: dict[str, str] = {}
+# D-089: offer the verify + local tie-break mode; set by build_runtime when a `tiebreak:` model
+# is configured. Certification still decides per family whether it is used.
+TIEBREAK_DEFAULT = False
 
 
 def redundant_pairs(pairing: dict[str, str],
@@ -278,13 +281,14 @@ def calibrate(train: Sequence[CalPoint], cal: Sequence[CalPoint], executors: lis
               min_family_n: int = 100, estimator_version: str = "",
               pairings: dict[str, dict[str, str]] | None = None,
               max_escalations: int = 2, prune: bool | None = None,
-              tiebreak: bool = False) -> CalibratedPolicy:
+              tiebreak: bool | None = None) -> CalibratedPolicy:
     """Calibrate every task family. `pairings` ({family: {executor: verifier}}, N1) adds
     verify-and-escalate candidates for that family. `prune` (default PRUNE_DOMINATED) gives
     each family its own ladder without TRAIN-dominated executors (D-085)."""
     families = families_for(cal, min_family_n)
     pairings = pairings or {}
     prune = PRUNE_DOMINATED if prune is None else prune
+    tiebreak = TIEBREAK_DEFAULT if tiebreak is None else tiebreak
     d_fam = split_delta(delta, len(families))
     tasks: dict[str, TaskPolicy] = {}
     ladders: dict[str, list[str]] = {}

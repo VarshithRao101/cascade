@@ -45,6 +45,11 @@ def build_runtime(config_dir: str | Path | None = None, db_path: str | None = No
     executors = build_executors(cfg)
     pipeline = Pipeline(cfg, db, executors, build_verifiers(cfg, executors, pricer), registry,
                         ledger, pricer, trace)
+    from certcascade.calibration import fit
+    from certcascade.verifiers.tiebreak import build_tiebreaker
+
+    pipeline.tiebreaker = build_tiebreaker(cfg, pricer)  # D-089 (None if not configured)
+    fit.TIEBREAK_DEFAULT = pipeline.tiebreaker is not None
     from certcascade.config.loader import templates_dir
 
     d = Path(config_dir) if config_dir else Path("config")
