@@ -1,0 +1,39 @@
+# TEMPLATE (not loaded): CASCADE on Google Gemini models. Copy to a config dir as models.yaml
+# when the owner has a Gemini API key. Model ids and prices are placeholders ON PURPOSE:
+# fill them from `cascade provider gemini` (model names) and Google's official pricing page,
+# never from memory (hard rule: no hard-coded model names, every cost measured or sourced).
+#
+# Steps (docs/10 §4b):
+#   1. put the key in the gitignored .env:  CASCADE_GEMINI_KEY=...   (never in this file)
+#   2. cascade provider gemini --config-dir <dir>      -> list the model ids
+#   3. fill the <...> ids below + prices.yaml entries for gl1/gl2/gp1 (official price page)
+#   4. cascade labels --dry-run --config-dir <dir>      -> cost estimate; owner approves
+#   5. cascade labels --approve <code>; verify-labels; tiebreak-labels; calibrate
+# A certificate is valid only for the models it was measured on: switching providers is an
+# N5 change event and needs recertification (carry-over recert reuses equivalent answers).
+providers:
+  gemini:
+    kind: openai_compatible
+    base_url: https://generativelanguage.googleapis.com/v1beta/openai/
+    api_key_env: CASCADE_GEMINI_KEY      # env var NAME only
+    max_concurrency: 4
+    retries: 6
+    backoff_s: 5
+  local:   # free tie-break voter (D-089); a bigger model on the lab GPU is the next step
+    kind: ollama
+    base_url: http://127.0.0.1:11434
+    max_concurrency: 1
+    retries: 2
+    backoff_s: 2
+tiers:
+  T1:
+    submodels:
+      # two DIFFERENT cheap models: their agreement is the main check (N1); the tie-break
+      # voter needs exactly such a pair
+      - {id: gl1, provider: gemini, model: "<gemini flash-lite model id>", ctx: 128000, family: gemini-lite}
+      - {id: gl2, provider: gemini, model: "<gemini flash model id>", ctx: 128000, family: gemini-flash}
+  T3:
+    submodels:
+      - {id: gp1, provider: gemini, model: "<gemini pro model id>", ctx: 128000, family: gemini-pro,
+         temperature: null}
+tiebreak: {id: tb, provider: local, model: "<ollama model tag, e.g. from `ollama list`>", ctx: 8192, family: local, timeout_s: 600}

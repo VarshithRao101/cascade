@@ -79,6 +79,13 @@ All calls go through **LiteLLM**, so one adapter covers the aggregator API, Open
 
 **Laptop dev model suggestion** (RTX 3050, 4 GB): a 1–3B instruct model at 4-bit through Ollama for T1 experiments. Exact model to be chosen at P1 and recorded in [15](15_DECISIONS.md).
 
+**Local tie-break voter (D-089, in use since 2026-10-06):** `qwen2.5:3b` via Ollama on the laptop GPU (`tiebreak:` in models.yaml). Use the Ollama tray app's server: an `ollama serve` started from inside the Claude app's sandbox gets no GPU and runs 100% on CPU (~10x slower).
+
+### 4b. Gemini (planned; template ready)
+`config/models.gemini.example.yaml` holds a ready-to-fill Gemini setup: OpenAI-compatible endpoint `https://generativelanguage.googleapis.com/v1beta/openai/`, key from the env var `CASCADE_GEMINI_KEY` (gitignored .env), two different cheap Gemini models as T1 (their agreement is the main check and the tie-break needs such a pair), a Pro model as T3, and the local voter. Model ids and prices are placeholders by design: fill them from `cascade provider gemini` and Google's official pricing page, then dry-run the labels (owner approves the estimate) and recalibrate. A certificate only covers the models it was measured on, so moving to Gemini is an N5 change event (recertify; carry-over reuses equivalent answers).
+
+**"Every request through CASCADE" for an agent such as Antigravity:** an MCP tool is opt-in (the agent decides when to call `cascade_ask`). To route ALL of an agent's model calls through CASCADE, point the agent's model provider at CASCADE's OpenAI-compatible endpoint (`cascade serve`, `model="cascade"`), if the agent allows a custom base URL; CASCADE then picks the Gemini model per question within the certificate. Whether Antigravity allows this is still to verify on the owner's machine (Q28).
+
 ## 5. Lab GPU workflow (Stage B)
 1. On the lab machine, run `pip install certcascade[local,gpu,eval]`.
 2. Start vLLM or Ollama with the chosen open model(s).

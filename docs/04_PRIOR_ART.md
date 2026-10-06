@@ -39,6 +39,9 @@ Search date: 2026-10-02, about 40 web queries across arXiv, ACL Anthology, GitHu
 | Partially Correlated Verifier Cascades (2026-07) | https://arxiv.org/abs/2607.13918 | A | Latent false-accept rate; concave log-odds; blind-spot ceiling; recommends decorrelation | Theory, no calibration procedure |
 | Noisy but Valid (ICLR 2026) | https://arxiv.org/abs/2601.20913 | A | Certifies failure rate with imperfect judges via TPR/FPR from a small human set | Evaluation, not routing |
 | Nine Judges, Two Effective Votes (2026-05) | https://arxiv.org/abs/2605.29800 | A | Correlated judges carry about 2 effective votes | Shows label-free panels are weak |
+| Self-Consistency (Wang et al., 2022) | https://arxiv.org/abs/2203.11171 | TO CHECK | Majority vote over sampled reasoning paths | Relevant to N1c (D-089): voting is prior art; check certified/risk-controlled voting in cascades |
+| FrugalGPT (Chen et al., 2023) | https://arxiv.org/abs/2305.05176 | TO CHECK | LLM cascade with a learned answer scorer | Relevant to N1c: cascade cost cutting; no certificate expected |
+| AutoMix (2023) | https://arxiv.org/abs/2310.12963 | TO CHECK | Self-verification decides escalation to a larger model | Relevant to N1c: escalation decision without a guarantee expected |
 | judgepanel (tool) | https://github.com/mohammadi-hadi/judgepanel | A | Dawid–Skene judge accuracy without gold labels | Assumes conditional independence |
 | darrshangovender/cascade (repo, MIT) | https://github.com/darrshangovender/cascade | R | Verifier-gated 3-tier cascade; Rule/SelfCheck/Consistency/Judge verifiers; offline grid threshold optimizer; mock-only results | No guarantee, no multi-turn, no length control, no reuse. **Reference implementation for verifiers** |
 | C3PO (2025-11) | https://arxiv.org/abs/2511.07396 | A | Optimized cascades | — |

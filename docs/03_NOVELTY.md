@@ -107,6 +107,21 @@ Overall project novelty: **about 6.5–7/10**. That is publishable at a solid ve
 
 **Kill criterion:** If β does not vary across tiers in our setting and the global-leak version matches N1, then N1 collapses into PriceCheck. We cite it and keep N1 only as an engineering component.
 
+### N1c — Certified free tie-break voter (extension of N1/N5; added 2026-10-06, D-089)
+
+**One line:** When the two cheap answers disagree, a free local model votes; the 2-of-3 answer is delivered instead of paying the strongest model, and this path is part of the end-to-end certificate, chosen per family by calibration and revoked automatically if the voter changes.
+
+**What is NOT new (cite, do not claim):** majority voting / self-consistency over several samples or models (e.g. self-consistency, Wang et al. 2022); cost-saving LLM cascades with self-verification or scoring (e.g. FrugalGPT 2023, AutoMix 2023); panels of judges (see docs/04, "Nine Judges, Two Effective Votes"). A prior-art search on "certified" or "risk-controlled" voting in cascades is still TO DO before any claim.
+
+**Candidate novel combination (for the attorney):**
+- the vote is a certifiable mode of the verify-and-escalate path: offered only when every calibration item that can reach a vote has a recorded vote, and kept per family only if the fixed-sequence test certifies it (no independence assumption between voter and cheap models);
+- the voter (model + prompt) is a dependency of exactly the cells whose path can reach a vote (N5): a changed voter revokes those cells and routes their traffic one step up;
+- the voter runs locally at zero API cost, so the cost the certificate absorbs moves from the strongest API model to local compute (energy is ledgered as an estimate).
+
+**Measured (MEASURED, validation n=366, `runs/snap_20261006c`, 3B voter on a laptop GPU):** 91.3% at $0.99/1k vs strong-only 91.0% at $3.77 (74% cheaper; N1 without the vote: 91.8% at $1.30); 0/20 re-split exceedances; certification chose the vote for math, factual and code. Cost of the vote: silent failures 3.3% -> 6.0% and -0.5 pts accuracy, all inside eps. Ablation flag: `tiebreak` absent from models.yaml (or `TIEBREAK_DEFAULT=False`).
+
+**Kill criterion:** if a stronger voter does not lower cost further at equal accuracy, or the prior-art search finds certified voting in cascades, N1c stays an engineering component (not a claim).
+
 ---
 
 ## N2 — Session-level risk control with calibrated hysteresis (ENABLER)

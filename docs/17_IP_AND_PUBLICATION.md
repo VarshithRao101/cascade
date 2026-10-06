@@ -31,6 +31,7 @@ Dependent ideas:
 - cost accounting of fail-safe overhead.
 
 **Theme 2: N1.** Selecting, per generator tier and score band, a verifier and an acceptance threshold based on audited tier-conditional false-accept rates, where the delivered-risk certificate is computed end-to-end without assuming generator–verifier independence.
+- Dependent idea (N1c, D-089, prior-art search pending): when two cheap generators disagree, a locally executed voter model selects one of their answers by agreement; the selection path is a certifiable mode admitted only when every calibration item that can reach it has a recorded vote, chosen per task family by the fixed-sequence test, and the voter is a dependency fingerprint of exactly the cells whose path reaches it (N5 revocation on voter change). Technical effect: the strongest remote model is invoked for fewer queries (measured: 74% lower API cost than strong-only at equal accuracy, 2026-10-06).
 
 **Theme 3: N2.** Multi-turn routing in which entry boundaries and separate switch-up/switch-down boundaries form a hysteresis band, calibrated from measured handoff drift and cache-loss cost, certified at session level.
 
@@ -55,7 +56,7 @@ Dependent ideas:
   1. Introduction: certificates expire silently; three motivating failures (verifier blind spot, model swap, drift).
   2. Related work (from 04).
   3. Problem setup: cells, epochs, guarantees (G-rel/G-abs).
-  4. Method: N1 (verifier-aware cells), N2 (session hysteresis), N5 (lifecycle: revoke, fail-safe, replay, carry-over, audit, e-process).
+  4. Method: N1 (verifier-aware cells), N2 (session hysteresis), N5 (lifecycle: revoke, fail-safe, replay, carry-over, audit, e-process). Engineering extensions with ablations: train-pruned ladders (D-085), skipping checks that must fail (D-086), code differential testing v2 (D-087), certified local tie-break voter (N1c, D-089).
   5. Theory: Lemma B, Proposition C, Theorem A with its detection-delay term.
   6. System: CASCADE architecture, net-cost ledger.
   7. Experiments: baselines, E0–E6, ablations, Stage A vs B, energy.
