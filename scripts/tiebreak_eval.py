@@ -93,7 +93,10 @@ def main() -> int:
                         S["tiebreak_used"] += 1
                         S["tiebreak_right"] += p.correct[win]
                         S["strong_right_there"] += p.correct[strong]
-                        F[fam] += [1, p.correct[win], p.correct[strong]]
+                        f_ = F[fam]
+                        f_[0] += 1
+                        f_[1] += p.correct[win]
+                        f_[2] += p.correct[strong]
                     S["gpu_s"] += tb[p.item_id][2] / 1000
             for tag, e, c in (("base", base_ex, base_cost), ("tb", new_ex, new_cost)):
                 S[f"{tag}_ok"] += p.correct[e]
