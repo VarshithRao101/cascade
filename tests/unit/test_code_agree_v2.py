@@ -34,3 +34,13 @@ def test_lenient_ignores_one_sided_exception_on_a_mutant():
 def test_lenient_still_requires_the_prompt_examples_to_match():
     wrong_on_example = "```python\ndef add_n(xs, n):\n    return [x - n for x in xs]\n```"
     assert code_agree(Q, GOOD, wrong_on_example, lenient=True) is False
+
+
+def test_results_compare_like_python_equality():
+    from certcascade.verifiers.code_agree import same_result
+    assert same_result("{40: 2, 10: 4}", "{10: 4, 40: 2}")  # dict order
+    assert same_result("(1.0, 0.0)", "(1, 0.0)")  # 1 == 1.0
+    assert same_result("0.30000000000000004", "0.3")  # float noise
+    assert not same_result("[18, 12]", "{18, 12}")  # list vs set: a real difference
+    assert not same_result("[1, 2]", "(1, 2)")  # list vs tuple fails a == assert
+    assert not same_result("EXC:ValueError", "0")

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import ast
 import copy
+import math
 import re
 
 from certcascade.evalkit.grading import extract_code
@@ -138,6 +139,8 @@ def _program(question: str, answer: str, calls: list[str]) -> str | None:
 
 def _results(program: str, timeout_s: float) -> list[str] | None:
     res = run_python(program, timeout_s=timeout_s)
+    if MARK not in res.stdout:  # crashed or timed out: retry once with more time (D-088),
+        res = run_python(program, timeout_s=timeout_s * 2)  # a busy machine is no evidence
     if MARK not in res.stdout:
         return None  # crashed before running the probes, or timed out
     import json
@@ -146,6 +149,34 @@ def _results(program: str, timeout_s: float) -> list[str] | None:
         return json.loads(res.stdout.split(MARK, 1)[1].strip().splitlines()[0])
     except (ValueError, IndexError):
         return None
+
+
+def _value(r: str):
+    """A probe result back as a Python value when it is a literal, else the raw repr."""
+    if r.startswith("EXC:"):
+        return r
+    try:
+        return ast.literal_eval(r)
+    except (ValueError, SyntaxError, TypeError, MemoryError, RecursionError):
+        return r
+
+
+def _same(x, y) -> bool:
+    """Equal the way a benchmark assert compares (`==`, D-088): dict order, 1 vs 1.0 and
+    float rounding noise do not count as disagreement; list vs tuple still does."""
+    numbers = all(isinstance(v, (int, float)) and not isinstance(v, bool) for v in (x, y))
+    if numbers and (isinstance(x, float) or isinstance(y, float)):
+        return math.isclose(x, y, rel_tol=1e-9, abs_tol=1e-9) or x == y
+    if isinstance(x, (list, tuple)) and type(x) is type(y):
+        return len(x) == len(y) and all(_same(a, b) for a, b in zip(x, y, strict=True))
+    try:
+        return bool(x == y)
+    except Exception:  # noqa: BLE001 - exotic objects: fall back to equal reprs
+        return repr(x) == repr(y)
+
+
+def same_result(x: str, y: str) -> bool:
+    return x == y or _same(_value(x), _value(y))
 
 
 def code_agree(question: str, a: str, b: str, timeout_s: float = 10.0,
@@ -164,13 +195,15 @@ def code_agree(question: str, a: str, b: str, timeout_s: float = 10.0,
     if ra is None or rb is None:
         return False  # one program does not even run: they disagree
     # Both raising the same exception on a mutant is agreement too (invalid input).
-    if not lenient or len(ra) != len(rb):
-        return ra == rb
+    if len(ra) != len(rb):
+        return False
+    if not lenient:
+        return all(same_result(x, y) for x, y in zip(ra, rb, strict=True))
     # Lenient (D-087): the prompt's own examples must match exactly; on a mutant, a
     # difference counts only when both programs returned a value (a mutant may be an
     # invalid input that two correct programs reject in different ways).
     for k, (x, y) in enumerate(zip(ra, rb, strict=True)):
-        if x == y:
+        if same_result(x, y):
             continue
         if k < n_orig or not (x.startswith("EXC:") or y.startswith("EXC:")):
             return False
