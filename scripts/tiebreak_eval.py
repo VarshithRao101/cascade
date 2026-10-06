@@ -69,6 +69,7 @@ def main() -> int:
         attach_verdicts(pts, vm)
         ds_of = {x.item.id: x.item.dataset for x in mat}
         S = collections.Counter()
+        F: dict[str, list[int]] = collections.defaultdict(lambda: [0, 0, 0])
         missing = 0
         for p in pts:
             tp = pol.for_task(p.task_type)
@@ -92,6 +93,7 @@ def main() -> int:
                         S["tiebreak_used"] += 1
                         S["tiebreak_right"] += p.correct[win]
                         S["strong_right_there"] += p.correct[strong]
+                        F[fam] += [1, p.correct[win], p.correct[strong]]
                     S["gpu_s"] += tb[p.item_id][2] / 1000
             for tag, e, c in (("base", base_ex, base_cost), ("tb", new_ex, new_cost)):
                 S[f"{tag}_ok"] += p.correct[e]
@@ -116,6 +118,8 @@ def main() -> int:
             print(f"tie-break decided {u} items: majority answer right {S['tiebreak_right']}/{u}, "
                   f"strongest right on the same items {S['strong_right_there']}/{u}; "
                   f"local GPU time {S['gpu_s']:.0f}s")
+            for fam, (k, r, sr) in sorted(F.items()):
+                print(f"  {fam}: decided {k}, majority right {r}, strongest right {sr}")
     rt.close()
     return 0
 
