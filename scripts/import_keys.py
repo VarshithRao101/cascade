@@ -32,7 +32,8 @@ def main(src: str, env_path: str = ".env") -> int:
     env = Path(env_path)
     lines = env.read_text(encoding="utf-8").splitlines() if env.exists() else []
     kept = [ln for ln in lines if ln.split("=", 1)[0].strip() not in new]
-    kept += [f"{k}={v}" for k, v in sorted(new.items(), key=lambda kv: int(kv[0].rsplit("_", 1)[1]))]
+    by_number = sorted(new.items(), key=lambda kv: int(kv[0].rsplit("_", 1)[1]))
+    kept += [f"{k}={v}" for k, v in by_number]
     env.write_text("\n".join(kept) + "\n", encoding="utf-8")
     f.unlink()  # the dropped file must not keep the keys around
     print(f"imported {len(new)} key(s): {', '.join(sorted(new)) or '-'}; "
