@@ -20,6 +20,7 @@ from pathlib import Path
 _KEEP_ENV = ("SYSTEMROOT", "SystemRoot", "WINDIR", "TEMP", "TMP", "PATHEXT", "COMSPEC")
 _MAX_OUT = 4000
 GUARD = True  # D-098 ablation flag: audit-hook guard in front of every sandboxed program
+PRELOAD = ("numpy",)  # imported before the guard when the program mentions them (EvalPlus)
 
 # D-098 (hardcore test 2026-10-07): live setup D runs model-written code (code agreement,
 # visible tests). Without this guard a program could read .env by absolute path and open
@@ -28,9 +29,14 @@ GUARD = True  # D-098 ablation flag: audit-hook guard in front of every sandboxe
 # file writes outside the sandbox dir and file reads outside the sandbox dir and the Python
 # installation. Defence in depth, not an OS sandbox (docs/22).
 _GUARD = r'''
-def _cascade_guard():
+def _cascade_guard(preload):
     import os as _o
     import sys as _s
+    for m in preload:  # trusted modules the hidden tests need (numpy loads ctypes itself);
+        try:           # imported BEFORE the hook, ctypes CALLS stay blocked afterwards
+            __import__(m)
+        except ImportError:
+            pass
     tmp = _o.path.realpath(_o.getcwd())
     roots = [tmp] + sorted({_o.path.realpath(p) for p in
                             (_s.prefix, _s.base_prefix, _s.exec_prefix, _s.base_exec_prefix)})
@@ -63,7 +69,7 @@ def _cascade_guard():
             if not inside(p, [tmp] if write else roots):
                 raise PermissionError("sandbox: access to " + p + " is blocked")
     _s.addaudithook(hook)
-_cascade_guard()
+_cascade_guard(%r)
 del _cascade_guard
 '''
 
@@ -97,7 +103,8 @@ def run_python(code: str, timeout_s: float = 10.0, python: str | None = None,
                mem_mb: int = 1024) -> RunResult:
     with tempfile.TemporaryDirectory(prefix="cascade_sbx_") as tmp:
         script = Path(tmp) / "main.py"
-        script.write_text((_GUARD if GUARD else "") + code, encoding="utf-8")
+        preload = tuple(m for m in PRELOAD if m in code)
+        script.write_text((_GUARD % (preload,) if GUARD else "") + code, encoding="utf-8")
         kwargs: dict = dict(cwd=tmp, env=_clean_env(tmp), capture_output=True, text=True,
                             encoding="utf-8", errors="replace", stdin=subprocess.DEVNULL)
         if os.name == "posix":
