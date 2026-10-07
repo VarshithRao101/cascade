@@ -25,6 +25,18 @@ from certcascade.estimator.features import EMBED_MODEL, Featurizer
 
 N_MODELS = 5
 SEED = 20261002
+# D-090: a question with >= 3 lettered options and no math markup is multiple choice
+# ("factual"). The classifier only saw long benchmark MC items and called a short live
+# question with inline options "math". Measured on every split: 0/1,885 math/code items
+# flagged, 999/1,120 MMLU-Pro flagged (the rest keep the classifier's answer).
+_MC_OPTION = re.compile(r"(?m)(^|\s)\(?[A-J][\).:]\s+\S")
+_MATH_MARKUP = re.compile(r"\\\[|\\\(|\\frac|\\sqrt|\\cdot|\$[^$\n]{1,80}\$")
+
+
+def looks_multiple_choice(text: str) -> bool:
+    return len(_MC_OPTION.findall(text)) >= 3 and not _MATH_MARKUP.search(text)
+
+
 _SEVERE = re.compile(
     r"(?i)\b(diagnos|dosage|symptom|prescri|lawsuit|legal advice|contract|invest|stock|"
     r"tax|password|exploit|malware|vulnerab|suicid|overdose)\w*")
@@ -150,6 +162,8 @@ class DifficultyEstimator:
         out = []
         for text, m, s, task, lc in zip(texts, mean, spread, tasks, lengths, strict=True):
             task = str(task)
+            if task != "factual" and "factual" in self.task_types and looks_multiple_choice(text):
+                task = "factual"  # D-090
             out.append(Estimate(
                 score=float(np.clip(m * scale, 0.0, 10.0)),
                 uncertainty=float(min(10.0, max(0.0, s * scale))),

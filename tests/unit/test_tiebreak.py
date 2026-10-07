@@ -78,3 +78,14 @@ def test_voter_prompt_replaces_the_shortest_form_preprompt():
     msgs = reasoned([sys_msg, Message(role="user", content="q")])
     assert msgs[0].content.startswith(REASON) and SHARED_PREPROMPT not in msgs[0].content
     assert msgs[1].content == "q"
+
+
+def test_multiple_choice_rule_d090():
+    from certcascade.estimator.model import looks_multiple_choice
+
+    assert looks_multiple_choice("Most moons? Options: A) Earth B) Mars C) Saturn D) Venus")
+    assert looks_multiple_choice("Which is a noble gas?\nA. Neon\nB. Iron\nC. Sodium\nD. Carbon")
+    # MATH-500 items in multiple-choice form keep the classifier's answer (math markup)
+    math_mc = r"Find the curve \[r^2 = 4.\]" + "\n(A) Line\n(B) Circle\n(C) Parabola"
+    assert not looks_multiple_choice(math_mc)
+    assert not looks_multiple_choice("What is 3 + 4? Answer with a number.")
