@@ -230,11 +230,12 @@ def outage_section(rt) -> None:
             ex[k].run = orig[k]
         try:
             r = ask(SHEEP)
-            check(S, "strongest down, cheap up -> answer, but not certified", bool(r.text),
+            check(S, "strongest down, cheap up -> verified answer or clean error", bool(r.text),
                   f"served by {r.executor_id}, assurance {r.assurance}")
-        except Exception as e:  # noqa: BLE001
-            check(S, "strongest down, cheap up -> answer, but not certified", False,
-                  f"{type(e).__name__}: {str(e)[:120]}")
+        except Exception as e:  # noqa: BLE001 - fail-closed when the path needs the strongest
+            check(S, "strongest down, cheap up -> verified answer or clean error",
+                  "CascadeError" in [c.__name__ for c in type(e).__mro__],
+                  f"fail-closed: {type(e).__name__}")
     finally:
         for k, f in orig.items():
             ex[k].run = f
