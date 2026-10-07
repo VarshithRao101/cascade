@@ -29,12 +29,23 @@ from certcascade.runtime import Runtime
 
 
 class ChatMessage(BaseModel):
-    role: Literal["system", "user", "assistant", "tool"]
-    content: str
+    # 'developer' is the newer OpenAI name for 'system'; content may be a list of parts
+    # (OpenAI format used by Cline, Continue, LangChain). Only text parts are supported.
+    role: Literal["system", "developer", "user", "assistant", "tool"]
+    content: str | list[dict]
+
+    def text(self) -> str:
+        if isinstance(self.content, str):
+            return self.content
+        bad = sorted({str(p.get("type")) for p in self.content if p.get("type") != "text"})
+        if bad:
+            raise HTTPException(status_code=422, detail=f"unsupported content part type(s) "
+                                                        f"{bad}: CASCADE accepts text only")
+        return "\n".join(str(p.get("text", "")) for p in self.content)
 
 
 class CascadeExt(BaseModel):
-    epsilon: float | None = None
+    epsilon: float | None = Field(None, gt=0.0, lt=1.0)
     detailed: bool = False
     session_id: str | None = None
     task_hint: str | None = None
@@ -44,7 +55,7 @@ class ChatRequest(BaseModel):
     model: str = "cascade"
     messages: list[ChatMessage] = Field(min_length=1)
     stream: bool = False
-    max_tokens: int | None = None
+    max_tokens: int | None = Field(None, ge=1)
     temperature: float | None = None
     cascade: CascadeExt | None = None
     metadata: dict | None = None  # eval-only hooks (e.g. mock gold answers)
@@ -55,8 +66,33 @@ class KeyBody(BaseModel):
     value: str = Field(min_length=8, max_length=4096)
 
 
+def check_epsilon(rt: Runtime, profile: str, epsilon: float | None) -> None:
+    """A per-request epsilon is NOT applied by the pipeline (certificates are calibrated per
+    profile). Refuse a value that differs from the profile's instead of silently ignoring a
+    risk parameter (hardcore test 2026-10-07)."""
+    if epsilon is None:
+        return
+    have = rt.cfg.policy.profiles[profile].epsilon
+    if abs(epsilon - have) > 1e-12:
+        offer = ", ".join(f"{k} (eps {v.epsilon})" for k, v in rt.cfg.policy.profiles.items())
+        raise HTTPException(status_code=422, detail=f"profile '{profile}' is certified at eps "
+                                                    f"{have}; per-request eps is not supported. "
+                                                    f"Choose a model/profile: {offer}")
+
+
+def allowed_hosts() -> list[str]:
+    """Host headers the server answers to (DNS-rebinding guard). Extra names, e.g. for LAN
+    use, come from CASCADE_ALLOWED_HOSTS (comma-separated)."""
+    extra = [h.strip() for h in os.environ.get("CASCADE_ALLOWED_HOSTS", "").split(",")
+             if h.strip()]
+    return ["127.0.0.1", "localhost", "[::1]", "testserver", *extra]
+
+
 def create_app(rt: Runtime) -> FastAPI:
+    from starlette.middleware.trustedhost import TrustedHostMiddleware
+
     app = FastAPI(title="CASCADE", version=__version__)
+    app.add_middleware(TrustedHostMiddleware, allowed_hosts=allowed_hosts())
     token = os.environ.get("CASCADE_LOCAL_TOKEN")
 
     def auth(authorization: str | None = Header(default=None)) -> None:
@@ -75,9 +111,11 @@ def create_app(rt: Runtime) -> FastAPI:
         if req.model not in profiles:
             raise HTTPException(status_code=404, detail=f"unknown model '{req.model}'")
         ext = req.cascade or CascadeExt()
+        check_epsilon(rt, req.model, ext.epsilon)
         task = TaskRequest(
             query_id=new_id("q"), session_id=ext.session_id, profile=req.model, source="openai_api",
-            messages=[Message(role=m.role, content=m.content) for m in req.messages],
+            messages=[Message(role="system" if m.role == "developer" else m.role,
+                              content=m.text()) for m in req.messages],
             overrides=Overrides(epsilon=ext.epsilon, detailed=ext.detailed,
                                 task_hint=ext.task_hint),  # type: ignore[arg-type]
             meta=req.metadata or {},

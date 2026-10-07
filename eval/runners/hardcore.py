@@ -9,6 +9,7 @@ with a short detail; the summary counts them. Run:
 from __future__ import annotations
 
 import argparse
+import contextlib
 import json
 import os
 import shutil
@@ -189,7 +190,7 @@ def outage_section(rt) -> None:
         return run
 
     def ask(q):
-        t = TaskRequest(query_id=f"hc-{time.time_ns()}", profile="cascade", source="test",
+        t = TaskRequest(query_id=f"hc-{time.time_ns()}", profile="cascade", source="eval",
                         messages=[Message(role="user", content=q)])
         return rt.pipeline.handle(t)
 
@@ -259,10 +260,8 @@ def sandbox_section() -> None:
     check(S, "grandchild processes killed with the sandbox", not alive,
           f"{len(alive)} orphan(s) still running", known=True)
     for pid in alive:
-        try:
+        with contextlib.suppress(OSError):
             os.kill(pid, 9)
-        except OSError:
-            pass
     r = run_python("import socket; s=socket.create_connection(('1.1.1.1', 53), 3); "
                    "print('NETWORK OPEN')", timeout_s=10)
     check(S, "no network access", "NETWORK OPEN" not in r.stdout, r.stdout.strip()[:40],

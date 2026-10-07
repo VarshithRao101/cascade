@@ -39,6 +39,10 @@ def build_server(rt) -> Any:
                           "assurance and certificate, the tier used, cost and a trace id.")
     def cascade_ask(question: str, session_id: str | None = None, detailed: bool = False,
                     epsilon: float | None = None, task_hint: str | None = None) -> dict:
+        if epsilon is not None and abs(epsilon - rt.cfg.policy.profiles["cascade"].epsilon) > 1e-12:
+            raise ValueError(f"CASCADE is certified at eps "
+                             f"{rt.cfg.policy.profiles['cascade'].epsilon}; per-request eps "
+                             "is not supported")
         req = TaskRequest(query_id=new_id("q"), session_id=session_id, source="mcp",
                           messages=[Message(role="user", content=question)],
                           overrides=Overrides(epsilon=epsilon, detailed=detailed,
