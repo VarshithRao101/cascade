@@ -3,7 +3,7 @@ guarantee: G-rel        # D-013 (proposed): excess error vs strong-only
 max_escalations: 2
 strong_tier: T3
 profiles:
-  cascade:          {epsilon: 0.05, delta: 0.10, setup: A}
+  cascade:          {epsilon: 0.05, delta: 0.10, setup: D}   # D-097: certified routing served
   "cascade:strict": {epsilon: 0.02, delta: 0.05, setup: A}
   "cascade:fast":   {epsilon: 0.10, delta: 0.10, setup: A}
 flags:
