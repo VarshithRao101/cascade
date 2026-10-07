@@ -28,6 +28,7 @@ INSTRUCTIONS = (
 
 def build_server(rt) -> Any:
     from mcp.server.mcpserver import MCPServer
+    from mcp.server.mcpserver.exceptions import ToolError
 
     from certcascade import __version__
     from certcascade.ledger.report import run_summary
@@ -40,7 +41,7 @@ def build_server(rt) -> Any:
     def cascade_ask(question: str, session_id: str | None = None, detailed: bool = False,
                     epsilon: float | None = None, task_hint: str | None = None) -> dict:
         if epsilon is not None and abs(epsilon - rt.cfg.policy.profiles["cascade"].epsilon) > 1e-12:
-            raise ValueError(f"CASCADE is certified at eps "
+            raise ToolError(f"CASCADE is certified at eps "
                              f"{rt.cfg.policy.profiles['cascade'].epsilon}; per-request eps "
                              "is not supported")
         req = TaskRequest(query_id=new_id("q"), session_id=session_id, source="mcp",
@@ -70,7 +71,7 @@ def build_server(rt) -> Any:
     def cascade_explain(trace_id: str) -> dict:
         evs = rt.trace.events(trace_id)
         if not evs:
-            return {"error": f"unknown trace id '{trace_id}' (traces live in this process)"}
+            raise ToolError(f"unknown trace id '{trace_id}' (traces live in this process)")
         return {"trace_id": trace_id, "steps": [_line(e) for e in evs]}
 
     @srv.tool(description="Cost summary of a run (default: the current one): cost by term, "

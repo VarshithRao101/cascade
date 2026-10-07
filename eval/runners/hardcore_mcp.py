@@ -49,6 +49,9 @@ async def main(config_dir: str) -> int:
         for tool, args, label in bad:
             err, _ = await call(c, tool, args)
             check(f"refuses: {label}", err, "tool error" if err else "ACCEPTED")
+        err, r = await call(c, "cascade_ask", {"question": "2+3?", "epsilon": 0.001})
+        text = " ".join(getattr(x, "text", "") for x in getattr(r, "content", []) or [])
+        check("refusal explains itself to the agent", "certified at eps" in text, text[:90])
         err, r = await call(c, "cascade_ask", {"question": "x" * 200_000})
         check("200k-char question handled", True, "tool error" if err else "answered")
         err, r = await call(c, "cascade_certificates", {"state": "'; DROP TABLE cert_cells;--"})
