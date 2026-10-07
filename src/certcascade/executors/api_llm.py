@@ -17,6 +17,7 @@ import sys
 import threading
 import time
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from certcascade.config.schema import ProviderConfig, SubModelConfig
@@ -304,7 +305,53 @@ def _retry_after(e: Exception) -> float | None:
         return None
 
 
+class ResponsesAPIError(Exception):
+    """HTTP error from a responses-style endpoint; carries status_code like LiteLLM errors."""
+
+    def __init__(self, msg: str, status_code: int | None) -> None:
+        super().__init__(msg)
+        self.status_code = status_code
+
+
+def responses_completion(**kw: Any) -> Any:
+    """D-096: one non-streaming call to a responses-style endpoint (POST {api_base}/responses,
+    e.g. kie.ai's grok), returned in the shape of a chat completion so the executor's retry,
+    key and usage logic stays the same."""
+    import httpx
+
+    body: dict[str, Any] = {"model": kw["model"], "stream": False, "input": kw["messages"]}
+    if kw.get("reasoning_effort"):
+        body["reasoning"] = {"effort": kw["reasoning_effort"]}
+    if kw.get("max_tokens"):
+        body["max_output_tokens"] = kw["max_tokens"]
+    headers = {"Authorization": f"Bearer {kw.get('api_key') or ''}"}
+    try:
+        r = httpx.post(kw["api_base"].rstrip("/") + "/responses", json=body, headers=headers,
+                       timeout=kw.get("timeout") or 600)
+    except httpx.HTTPError as e:  # timeouts, dropped connections, DNS: retried as transient
+        raise ResponsesAPIError(f"{type(e).__name__}: {e}", None) from None
+    data = r.json() if r.headers.get("content-type", "").startswith("application/json") else {}
+    # some gateways answer HTTP 200 with an error code in the body
+    code = data.get("code") if isinstance(data.get("code"), int) else None
+    if r.status_code >= 400 or (code is not None and code != 200) or "output" not in data:
+        status = r.status_code if r.status_code >= 400 else code
+        raise ResponsesAPIError(f"HTTP {status}: {str(data or r.text)[:300]}", status)
+    text = "".join(c.get("text", "") for o in data["output"] if o.get("type") == "message"
+                   for c in o.get("content", []) if c.get("type") == "output_text")
+    u = data.get("usage") or {}
+    usage = SimpleNamespace(prompt_tokens=u.get("input_tokens", 0),
+                            completion_tokens=u.get("output_tokens", 0),
+                            prompt_tokens_details=None)
+    done = data.get("status", "completed") == "completed"
+    choice = SimpleNamespace(message=SimpleNamespace(content=text),
+                             finish_reason="stop" if done else "length")
+    return SimpleNamespace(choices=[choice], usage=usage, model=data.get("model", kw["model"]),
+                           system_fingerprint="")
+
+
 def litellm_model_name(provider: ProviderConfig, model: str) -> str:
+    if provider.kind == "openai_responses":
+        return model  # called directly (responses_completion), not through LiteLLM
     if provider.kind == "openai_compatible":
         return f"openai/{model}"
     if provider.kind == "ollama":
@@ -381,7 +428,9 @@ class LiteLLMExecutor:
                     key = self._key_for(slot.env)
                     if key:
                         kwargs["api_key"] = key
-                    resp = litellm.completion(**kwargs)
+                    resp = (responses_completion(**kwargs)
+                            if self.provider.kind == "openai_responses"
+                            else litellm.completion(**kwargs))
                     slot.sem.succeeded()
                 break
             except QuotaExhaustedError:

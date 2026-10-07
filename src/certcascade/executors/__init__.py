@@ -13,7 +13,7 @@ def build_executor(sm: SubModelConfig, provider: ProviderConfig) -> Executor:
         from certcascade.config.schema import MockParams
 
         return MockExecutor(sm.id, sm.model, sm.mock or MockParams())
-    if provider.kind in ("openai_compatible", "ollama"):
+    if provider.kind in ("openai_compatible", "openai_responses", "ollama"):
         from certcascade.executors.api_llm import LiteLLMExecutor
 
         return LiteLLMExecutor(sm, provider)

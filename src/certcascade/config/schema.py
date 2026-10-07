@@ -32,7 +32,7 @@ class SettingsConfig(_Strict):
 
 # ---------- models.yaml ----------
 class ProviderConfig(_Strict):
-    kind: Literal["mock", "openai_compatible", "ollama"]
+    kind: Literal["mock", "openai_compatible", "openai_responses", "ollama"]
     base_url: str | None = None
     api_key_env: str | None = None  # name of env var / keyring entry, never the value
     # Provider protection (measured 2026-10-03: motapis answers "Too many requests at once"

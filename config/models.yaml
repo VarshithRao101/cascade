@@ -19,6 +19,44 @@ providers:
     max_concurrency: 1
     retries: 2
     backoff_s: 2
+  # D-093: OpenRouter (owner's account) serves x-ai/grok-4.6 = t2a's model; tested 2026-10-07
+  # (one call OK, served-model x-ai/grok-4.6). Used for t2a's missing labels after the
+  # consistency check; t2a itself stays on motapis until then.
+  openrouter:
+    kind: openai_compatible
+    base_url: https://openrouter.ai/api/v1
+    api_key_env: CASCADE_OPENROUTER_KEY   # from the gitignored .env; never stored here
+    max_concurrency: 4
+    retries: 6
+    backoff_s: 5
+  # D-095: Vercel AI Gateway (owner's account, $5 free monthly credit; card on file) serves
+  # spacexai/grok-4.6 = t2a's model. Used to fill t2a's 270 missing labels (2026-10-07).
+  vercel:
+    kind: openai_compatible
+    base_url: https://ai-gateway.vercel.sh/v1
+    api_key_env: CASCADE_VERCEL_KEY   # from the gitignored .env; never stored here
+    max_concurrency: 8
+    retries: 6
+    backoff_s: 5
+  # D-096: kie.ai (owner's account, 80 free credits) serves grok-4-6 through a responses-style
+  # endpoint (adapter `openai_responses`). Fills t2a's important missing labels (2026-10-07).
+  kie:
+    kind: openai_responses
+    base_url: https://api.kie.ai/grok/v1
+    api_key_env: CASCADE_KIE_KEY   # from the gitignored .env; never stored here
+    max_concurrency: 4
+    retries: 4
+    backoff_s: 5
+  # (alternative, NOT active): official xAI API for t2a only, because MotAPI's grok returns
+  # ServiceUnavailable on every call (2026-10-07). Activate after the owner adds the key:
+  # uncomment, confirm the exact model id via GET /v1/models, run the 30-item consistency check.
+  # xai:
+  #   kind: openai_compatible
+  #   base_url: https://api.x.ai/v1
+  #   api_key_env: CASCADE_XAI_KEY   # from the gitignored .env; never stored here
+  #   max_concurrency: 4
+  #   retries: 6
+  #   backoff_s: 5
 tiers:
   T1:
     submodels:
@@ -27,6 +65,7 @@ tiers:
   T2:
     submodels:
       - {id: t2a, provider: motapis, model: grok-4.6, ctx: 128000, family: xai}
+      # D-093: switch to `provider: xai` (model id as listed by xAI) once the consistency check passes
   T3:
     submodels:
       # Reasoning model: rejects temperature 0 while reasoning (measured 2026-10-03), so no
