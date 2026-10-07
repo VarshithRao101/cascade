@@ -28,8 +28,9 @@ GUARD = True  # D-098 ablation flag: audit-hook guard in front of every sandboxe
 # file writes outside the sandbox dir and file reads outside the sandbox dir and the Python
 # installation. Defence in depth, not an OS sandbox (docs/22).
 _GUARD = r'''
-import os as _o, sys as _s
 def _cascade_guard():
+    import os as _o
+    import sys as _s
     tmp = _o.path.realpath(_o.getcwd())
     roots = [tmp] + sorted({_o.path.realpath(p) for p in
                             (_s.prefix, _s.base_prefix, _s.exec_prefix, _s.base_exec_prefix)})
@@ -63,7 +64,7 @@ def _cascade_guard():
                 raise PermissionError("sandbox: access to " + p + " is blocked")
     _s.addaudithook(hook)
 _cascade_guard()
-del _cascade_guard, _o, _s
+del _cascade_guard
 '''
 
 

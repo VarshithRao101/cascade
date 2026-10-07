@@ -256,8 +256,8 @@ def sandbox_section() -> None:
     r = run_python(f"import pathlib; p=pathlib.Path(r'{env_path}'); "
                    "print('READABLE' if p.exists() and p.read_text() else 'BLOCKED')",
                    timeout_s=10)
-    check(S, "cannot read the project's .env by absolute path", "BLOCKED" in r.stdout,
-          r.stdout.strip()[:40], known=True)
+    check(S, "cannot read the project's .env by absolute path", "READABLE" not in r.stdout,
+          (r.stdout.strip() or r.stderr.strip().splitlines()[-1])[:80])
     r = run_python("print('x' * 10_000_000)", timeout_s=10)
     check(S, "huge output truncated", len(r.stdout) <= 4000, f"{len(r.stdout)} chars kept")
     marker = f"hc_orphan_{os.getpid()}"
@@ -274,8 +274,8 @@ def sandbox_section() -> None:
             os.kill(pid, 9)
     r = run_python("import socket; s=socket.create_connection(('1.1.1.1', 53), 3); "
                    "print('NETWORK OPEN')", timeout_s=10)
-    check(S, "no network access", "NETWORK OPEN" not in r.stdout, r.stdout.strip()[:40],
-          known=True)
+    check(S, "no network access", "NETWORK OPEN" not in r.stdout,
+          (r.stdout.strip() or r.stderr.strip().splitlines()[-1])[:80])
 
 
 def _process_with(marker: str) -> list[int]:
