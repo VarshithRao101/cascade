@@ -4,6 +4,38 @@ Every number here is MEASURED on real API models (MôtAPI gateway, 2026-10-03 to
 label matrix and its frozen snapshots under `runs/`. Nothing is estimated unless marked. The
 frozen TEST split has not been touched; these are validation-split results.
 
+## FINAL (2026-10-07, data frozen by the owner, D-096; served as setup D, D-097)
+
+Snapshot `runs/snap_20261007b` = main DB `runs/cascade.db` (calibration hash 9b384e2311e0ad33,
+policy pol-9e78d95925). 11,750 of 12,020 labels: t1a, t1b, t3a complete (3,005 each); t2a 2,735
+(270 missing: 242 train, 16 calibration, 7 validation, 5 audit; MôtAPI's grok was down all day and no
+free route existed). Calibration uses items answered by all executors (925 calibration, 366 validation).
+All improvements D-085..D-090 on; local tie-break qwen2.5:3b on the laptop GPU.
+
+| Method (validation n = 366) | Accuracy | Excess vs strong | $ per 1k | Escalated | Silent failures |
+|---|---|---|---|---|---|
+| Strong-only (A) | 91.0% | 0.0% | 3.770 | - | - |
+| D-lite (routing only) | 89.9% | 2.5% | 2.256 | - | - |
+| Global-beta (prior-art style) | 88.5% | 4.9% | 0.179 | - | - |
+| **CASCADE N1 + tie-break** | **91.0%** | **2.5%** | **0.975** | 7.4% | 6.3% |
+
+- **74% cheaper than strong-only at equal accuracy.** Certified: code (n=135, k=1, p=0.008),
+  factual (n=336, k=3), math (n=454, k=3); 10 cells.
+- Re-splits (20): N1 0 raw / 0 significant exceedances (median cost 0.34 of strong-only);
+  global-beta 15 raw / 1 significant; D-lite 1 raw / 0 significant.
+- vs RouteLLM-bert at matched (<=) cost: +1.6 pts (eps 0.01, 92.1%), +1.4 (eps 0.02, 92.3%),
+  +1.6 (eps 0.05), **-0.8 (eps 0.10)**, 0.0 (eps 0.15).
+- N5 real swaps: data canaries detect 4/4 (p <= 0.0014); recert labels 73-78% saved. Negative:
+  in swap t1a<-t1b the fail-safe map gave 4.1% excess vs 3.3% static (both inside eps).
+- Live (2026-10-07, setup D served): math/MCQ to cheap tiers at ~$0.00005 each (certified), code to
+  the strongest, uncalibrated (poem) and severity-floor (medical) questions to the strongest.
+- Consistency of grok-4.6 across providers (for the missing labels): OpenRouter 17/18 same grade,
+  kie.ai 9/9 same grade and answer (D-094, D-096).
+- Hidden provider cost observed (paper, cost accounting): kie.ai billed requests the client had
+  abandoned (timeouts) ~10 minutes later; a client-side ledger cannot see this.
+
+The sections below are the history that led here (earlier snapshots, kept for the paper's ablations).
+
 ## Setup
 
 | Item | Value |
@@ -88,5 +120,5 @@ Silent swaps replayed from the label matrix (old executor silently serves the ne
   strong model also gets wrong (two cheap models agreeing on a hard item), so escalation could not
   have helped. True excess over strong-only: 2 of 366 (0.5%).
 - Latency not measured cleanly (every run shared throttled keys).
-- MôtAPI banned the free accounts used for labelling; the remaining 1,437 labels need properly
-  obtained access.
+- MôtAPI banned the free accounts used for labelling (D-081, D-092). Final: 270 t2a labels missing (D-096); the
+  certificate uses complete items only.
