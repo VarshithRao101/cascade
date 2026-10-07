@@ -8,6 +8,12 @@
       "port": 8787
     },
     {
+      "name": "cascade-live-d",
+      "runtimeExecutable": ".venv/Scripts/cascade.exe",
+      "runtimeArgs": ["serve", "--port", "8789", "--config-dir", "runs/live_test/config"],
+      "port": 8789
+    },
+    {
       "name": "cascade-mock-d",
       "runtimeExecutable": ".venv/Scripts/cascade.exe",
       "runtimeArgs": ["serve", "--port", "8788", "--config-dir", "runs/mockcheck/config"],
