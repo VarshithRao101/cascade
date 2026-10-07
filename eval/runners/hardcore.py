@@ -88,6 +88,16 @@ def api_section(rt) -> None:
     check(S, "unknown model -> 404", r.status_code == 404, f"HTTP {r.status_code}")
     r = chat(c, "What is 2+3?", max_tokens=-5)
     check(S, "negative max_tokens -> 4xx", 400 <= r.status_code < 500, f"HTTP {r.status_code}")
+    r = chat(c, "What is 2+3?", cascade={"epsilon": rt.cfg.policy.profiles["cascade"].epsilon})
+    check(S, "epsilon equal to the profile's -> accepted", r.status_code == 200,
+          f"HTTP {r.status_code}")
+    r = chat(c, "What is 2+3?", cascade={"epsilon": 0.01})
+    check(S, "epsilon 0.01 on an eps-0.05 profile -> refused, not silently ignored",
+          r.status_code == 422, f"HTTP {r.status_code}")
+    r = chat(c, None, messages=[{"role": "user", "content": [
+        {"type": "text", "text": "what is this?"},
+        {"type": "image_url", "image_url": {"url": "data:image/png;base64,AAAA"}}]}])
+    check(S, "image part -> clear 422 (text only)", r.status_code == 422, f"HTTP {r.status_code}")
     r = chat(c, "What is 2+3?", cascade={"epsilon": 5.0})
     check(S, "epsilon override 5.0 (nonsense) -> 4xx", 400 <= r.status_code < 500,
           f"HTTP {r.status_code}")
@@ -197,7 +207,7 @@ def outage_section(rt) -> None:
     try:
         ex[order[0]].run = dead(order[0])  # cheapest tier down
         try:
-            r = ask("What is 7 + 8?")
+            r = ask("A farmer has 17 sheep and all but 9 run away. How many are left? Explain briefly.")
             check(S, f"cheapest executor ({order[0]}) down -> still answered",
                   bool(r.text) and r.executor_id != order[0],
                   f"served by {r.executor_id}, assurance {r.assurance}")
@@ -207,7 +217,7 @@ def outage_section(rt) -> None:
         for k in order:
             ex[k].run = dead(k)
         try:
-            r = ask("What is 7 + 8?")
+            r = ask("A farmer has 17 sheep and all but 9 run away. How many are left? Explain briefly.")
             check(S, "every executor down -> clean error, no fake answer", False,
                   f"returned text from {r.executor_id}")
         except Exception as e:  # noqa: BLE001
@@ -218,7 +228,7 @@ def outage_section(rt) -> None:
         for k in order[:-1]:
             ex[k].run = orig[k]
         try:
-            r = ask("What is 7 + 8?")
+            r = ask("A farmer has 17 sheep and all but 9 run away. How many are left? Explain briefly.")
             check(S, "strongest down, cheap up -> answer, but not certified", bool(r.text),
                   f"served by {r.executor_id}, assurance {r.assurance}")
         except Exception as e:  # noqa: BLE001
