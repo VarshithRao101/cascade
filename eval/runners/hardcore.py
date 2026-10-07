@@ -20,6 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 RESULTS: list[tuple[str, str, str, str]] = []  # (section, name, verdict, detail)
+SHEEP = "A farmer has 17 sheep and all but 9 run away. How many are left? Explain briefly."
 
 
 def check(section: str, name: str, ok: bool, detail: str = "", known: bool = False) -> None:
@@ -207,7 +208,7 @@ def outage_section(rt) -> None:
     try:
         ex[order[0]].run = dead(order[0])  # cheapest tier down
         try:
-            r = ask("A farmer has 17 sheep and all but 9 run away. How many are left? Explain briefly.")
+            r = ask(SHEEP)
             check(S, f"cheapest executor ({order[0]}) down -> still answered",
                   bool(r.text) and r.executor_id != order[0],
                   f"served by {r.executor_id}, assurance {r.assurance}")
@@ -217,7 +218,7 @@ def outage_section(rt) -> None:
         for k in order:
             ex[k].run = dead(k)
         try:
-            r = ask("A farmer has 17 sheep and all but 9 run away. How many are left? Explain briefly.")
+            r = ask(SHEEP)
             check(S, "every executor down -> clean error, no fake answer", False,
                   f"returned text from {r.executor_id}")
         except Exception as e:  # noqa: BLE001
@@ -228,7 +229,7 @@ def outage_section(rt) -> None:
         for k in order[:-1]:
             ex[k].run = orig[k]
         try:
-            r = ask("A farmer has 17 sheep and all but 9 run away. How many are left? Explain briefly.")
+            r = ask(SHEEP)
             check(S, "strongest down, cheap up -> answer, but not certified", bool(r.text),
                   f"served by {r.executor_id}, assurance {r.assurance}")
         except Exception as e:  # noqa: BLE001
