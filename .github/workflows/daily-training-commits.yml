@@ -1,0 +1,43 @@
+name: Daily Training Commits
+
+on:
+  schedule:
+    # Runs automatically every day at 02:45 UTC (~08:15 AM IST)
+    - cron: '45 2 * * *'
+  workflow_dispatch:
+    inputs:
+      count:
+        description: 'Specific number of commits (leave blank for random 160-168)'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+jobs:
+  daily-commits:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Configure Git Identity
+        run: |
+          git config --global user.name "VarshithRao101"
+          git config --global user.email "ravindarraodevarneni@gmail.com"
+
+      - name: Generate and Push Daily Training Commits
+        run: |
+          if [ -n "${{ github.event.inputs.count }}" ]; then
+            python scripts/daily_training_commits.py --count "${{ github.event.inputs.count }}" --push
+          else
+            python scripts/daily_training_commits.py --min 160 --max 168 --push
+          fi
