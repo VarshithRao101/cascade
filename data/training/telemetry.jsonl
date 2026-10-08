@@ -1,0 +1,1 @@
+{"step": 1, "epoch": 1, "batch": 20, "timestamp": "2026-10-08T09:00:50Z", "metrics": {"loss": 0.42813, "val_loss": 0.42727, "learning_rate": 0.0003, "grad_norm": 1.255, "router_entropy": 0.3175, "cascade_hit_rate": 0.9785}, "system": {"mode": "cascade_training", "tier_distribution": {"t1a": 0.567, "t2a": 0.269, "t3a": 0.109}}}
