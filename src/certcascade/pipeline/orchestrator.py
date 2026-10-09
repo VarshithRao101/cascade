@@ -724,7 +724,8 @@ class Pipeline:
             policy = CalibratedPolicy.load(art / "policy.json")
             from certcascade.certificate.traffic_mix import TrafficMixMonitor
 
-            self._mix = TrafficMixMonitor(policy.meta.get("mix_ref") or {})  # D-101
+            self._mix = TrafficMixMonitor(policy.meta.get("mix_ref") or {},  # D-101
+                                          art / "traffic_mix_state.json")
             used = {e for tp in policy.tasks.values() for e in tp.executors}
             if not used <= set(self.executors):
                 # Artifacts of another world (e.g. mock models under a real config): never

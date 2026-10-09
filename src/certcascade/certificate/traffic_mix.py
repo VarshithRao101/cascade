@@ -9,8 +9,11 @@ the traffic, so the family's non-strongest cells are revoked (fail-safe up). No 
 
 from __future__ import annotations
 
+import contextlib
+import json
 import threading
 from collections import deque
+from pathlib import Path
 
 BINS, WINDOW, EVERY, P_MAX, TV_MIN = 5, 200, 50, 1e-4, 0.20
 
@@ -42,12 +45,37 @@ def shifted(window, edges: list[float], probs: list[float], p_max: float = P_MAX
 class TrafficMixMonitor:
     """Live per-family score windows; `observe` returns True once when a family drifts."""
 
-    def __init__(self, refs: dict[str, dict]) -> None:
+    def __init__(self, refs: dict[str, dict], state_path: str | Path | None = None) -> None:
         self.refs = {f: r for f, r in refs.items() if r.get("n", 0) >= 50}
         self.win: dict[str, deque] = {}
         self.seen: dict[str, int] = {}
         self.flagged: set[str] = set()
         self.lock = threading.Lock()
+        self.path = Path(state_path) if state_path else None
+        self._load()
+
+    def _load(self) -> None:
+        """Windows survive restarts (state file next to the calibration artifacts)."""
+        if not self.path or not self.path.exists():
+            return
+        try:
+            d = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return
+        if d.get("refs") != self.refs:  # recalibrated since: start fresh
+            return
+        self.win = {f: deque(v, maxlen=WINDOW) for f, v in d.get("win", {}).items()}
+        self.seen = {f: int(v) for f, v in d.get("seen", {}).items()}
+        self.flagged = set(d.get("flagged", []))
+
+    def _save(self) -> None:
+        if not self.path:
+            return
+        with contextlib.suppress(OSError):
+            self.path.write_text(json.dumps({"refs": self.refs, "flagged": sorted(self.flagged),
+                                             "seen": self.seen,
+                                             "win": {f: list(w) for f, w in self.win.items()}}),
+                                 encoding="utf-8")
 
     def observe(self, family: str, score: float) -> tuple[bool, float, float] | None:
         ref = self.refs.get(family)
@@ -57,9 +85,12 @@ class TrafficMixMonitor:
             w = self.win.setdefault(family, deque(maxlen=WINDOW))
             w.append(score)
             self.seen[family] = self.seen.get(family, 0) + 1
+            if self.seen[family] % EVERY == 0:
+                self._save()
             if len(w) < WINDOW or self.seen[family] % EVERY:
                 return None
             hit = shifted(list(w), ref["edges"], ref["probs"])
             if hit[0]:
                 self.flagged.add(family)
+                self._save()
             return hit
