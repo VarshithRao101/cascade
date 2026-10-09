@@ -34,6 +34,8 @@ def world(out: Path):
 
     out.mkdir(parents=True, exist_ok=True)
     db = out / "mock.db"
+    for side in ("-wal", "-shm"):  # stale WAL of an earlier run would corrupt the fresh copy
+        Path(f"{db}{side}").unlink(missing_ok=True)
     shutil.copy("runs/mockcheck/cascade.db", db)
     return build_runtime("runs/mockcheck/config", db_path=str(db), runs_dir=str(out))
 
