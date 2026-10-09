@@ -9,7 +9,10 @@ from pydantic import BaseModel, Field
 TaskType = Literal["chat", "math", "code", "factual", "reasoning", "other"]
 LengthClass = Literal["L0", "L1", "L2", "L3"]
 CellStateName = Literal["CERTIFIED", "PROVISIONAL", "REVOKED", "UNCERTIFIED"]
-Assurance = Literal["certified", "low", "abstain"]
+# fallback (D-100): sent to the strongest model because the query is outside the calibrated
+# domain (task not calibrated) or hit a pre-filter floor (severity, language, injection).
+# Zero excess vs strong-only holds by construction, but no cheap route was certified.
+Assurance = Literal["certified", "fallback", "low", "abstain"]
 EnergyKind = Literal["measured", "estimate", "none"]
 CostTerm = Literal[
     "router", "estimator", "verifier", "generation", "escalation", "history",

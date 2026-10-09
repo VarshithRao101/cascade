@@ -15,7 +15,7 @@ export interface Certificate {
 }
 
 export interface CascadeExt {
-  assurance: 'certified' | 'low' | 'abstain'
+  assurance: 'certified' | 'fallback' | 'low' | 'abstain'
   certificate: Certificate
   tier: string
   executor_id: string

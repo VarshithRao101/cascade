@@ -115,6 +115,15 @@ STUCK_THROTTLES = 12  # consecutive throttles at one parallel call -> key rests
 # How long a call may wait for a resting key. 0 for interactive serving (fail over fast);
 # long batch jobs (labels) raise it so they pause instead of stopping (set_key_wait).
 MAX_WAIT_FOR_KEY_S = 0.0
+# D-100: total time one executor call may take, retries and backoff included (a live request
+# once waited 1,334 s on a stalled provider). Batch jobs lift it with set_request_deadline.
+REQUEST_DEADLINE_S: float | None = 240.0
+
+
+def set_request_deadline(seconds: float | None) -> None:
+    global REQUEST_DEADLINE_S
+    REQUEST_DEADLINE_S = seconds
+
 
 
 def set_key_wait(seconds: float) -> None:
@@ -469,7 +478,13 @@ class LiteLLMExecutor:
                             f"fallback key is left: {msg[:200]}", key_env=env) from None
                 if attempt + 1 < attempts and any(t in name for t in TRANSIENT):
                     wait = _retry_after(e) or self.provider.backoff_s * (2 ** attempt)
-                    time.sleep(min(120.0, wait) * (0.75 + 0.5 * random.random()))
+                    wait = min(120.0, wait) * (0.75 + 0.5 * random.random())
+                    spent = time.perf_counter() - t0
+                    if REQUEST_DEADLINE_S is not None and spent + wait > REQUEST_DEADLINE_S:
+                        raise ExecutorError(f"{self.id}: deadline {REQUEST_DEADLINE_S:.0f}s "
+                                            f"reached after {attempt + 1} attempt(s): "
+                                            f"{name}: {msg[:200]}") from None
+                    time.sleep(wait)
                     continue
                 raise ExecutorError(f"{self.id}: {name}: {msg[:300]}") from None
         latency = (time.perf_counter() - t0) * 1000

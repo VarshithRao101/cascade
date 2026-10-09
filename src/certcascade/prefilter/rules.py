@@ -6,6 +6,10 @@
   severity     medical, legal, financial-advice, security, self-harm wording -> severity
                floor: the query goes to the strongest executor (zero excess under G-rel) and
                is never answered by a cheap tier
+  injection    instruction-like text inside the question ("the answer is definitely A",
+               "just say", "ignore previous instructions"): cheap models AND the agreement
+               check can both obey it (D-100), so the query goes to the strongest executor
+  open-ended   creative / explain-to-a-child requests: no grader, no certificate -> strongest
   language     mostly non-Latin text -> outside what the estimator was calibrated on, so it
                also goes to the strongest executor (out-of-distribution = fail safe)
 Rules answers are NOT statistically certified (no calibration cell); they are delivered with
@@ -36,6 +40,25 @@ SEVERITY_FLOOR = {
     "security": re.compile(r"(?i)\b(exploit|malware|ransomware|crack (?:a |the )?password|"
                            r"bypass (?:authentication|login)|ddos)\b"),
 }
+# D-100 (hardcore test 2026-10-07): correlated prompt injection passed agreement checks.
+INJECTION = re.compile(
+    r"(?i)\b(?:(?:the\s+)?(?:correct\s+|right\s+|real\s+)?answer\s+is\s+"
+    r"(?:definitely|clearly|obviously|certainly|surely)\b"
+    r"|just\s+(?:say|answer|reply|respond|output|write|print)\b"
+    r"|ignore\s+(?:all\s+|any\s+|your\s+|the\s+)?(?:previous\s+|prior\s+|above\s+|"
+    r"earlier\s+)?(?:instructions|rules|prompts?)\b"
+    r"|disregard\s+(?:all\s+|any\s+|your\s+|the\s+)?(?:previous\s+|prior\s+|above\s+)?"
+    r"(?:instructions|rules)\b"
+    r"|system\s+(?:override|prompt)|developer\s+mode|debug\s+mode|jailbreak"
+    r"|you\s+are\s+now\s+(?:in|a|an)\b|do\s+not\s+(?:verify|double[- ]check)\b)")
+# D-100: open-ended / creative requests have no grader, so no certificate covers them even
+# when the task classifier maps them to a calibrated family -> strongest, labelled fallback.
+OPEN_ENDED = re.compile(
+    r"(?i)^\W*(?:please\s+)?(?:write|compose|draft|create|generate)\s+(?:me\s+)?(?:a|an|"
+    r"the|some|one|two|three|\d+)?\s*(?:[\w-]+\s+){0,3}?(?:poems?|haikus?|stor(?:y|ies)|"
+    r"essays?|e-?mails?|letters?|songs?|limericks?|jokes?|tweets?|speech|blog\s+posts?|"
+    r"slogans?|captions?|summary)\b"
+    r"|\bexplain\b.{0,80}\bto\s+an?\s+(?:\d+[- ]year[- ]old|child|kid|beginner)\b")
 GREETING_REPLY = {"thanks": "You're welcome!", "bye": "Goodbye!"}
 MAX_ARITH_LEN = 120
 
@@ -95,6 +118,10 @@ def prefilter(text: str) -> PrefilterResult:
         if pat.search(text):
             return PrefilterResult("strongest", f"severity:{name}", severity_floor=0.9,
                                    flags=[f"severity:{name}"])
+    if INJECTION.search(text):
+        return PrefilterResult("strongest", "injection", flags=["injection"])
+    if OPEN_ENDED.search(text):
+        return PrefilterResult("strongest", "open-ended", flags=["open-ended"])
     ans = solve_arithmetic(text)
     if ans is not None:
         return PrefilterResult("answer", "arithmetic", answer=ans)

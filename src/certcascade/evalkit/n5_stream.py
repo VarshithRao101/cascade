@@ -5,7 +5,8 @@ stays frozen) runs through the calibrated policy. At step `t_change` one event h
   E1  announced model update (mid tier much worse; the fingerprint changes)
   E2  announced small update (mid tier slightly different: carry-over should be cheap)
   E3  verifier swap (a paired verifier's blind spot grows; its config fingerprint changes)
-  E4  traffic drift (the stream shifts to the hardest items; nothing is announced)
+  E4  traffic drift (the stream shifts to the hardest 25% of items; nothing is announced)
+  E4h harsh traffic drift (hardest 8%): a drift large enough to break eps (D-101)
   E6  silent substitution (small tier much worse; same name and metadata fingerprint)
   E6m silent substitution of the MID tier (it carries most traffic): a harmful silent change
 Methods:
@@ -29,9 +30,11 @@ from __future__ import annotations
 
 import copy
 import random
+from collections import deque
 from dataclasses import dataclass, field
 
 from certcascade.calibration.fit import CalPoint, calibrate, simulate
+from certcascade.certificate import traffic_mix
 from certcascade.certificate.fingerprint import probe
 from certcascade.certificate.monitor import MonitorState, update
 from certcascade.config.schema import MockParams
@@ -44,7 +47,26 @@ from certcascade.pipeline.execution import execute_with_guard
 from certcascade.router.policy import CalibratedPolicy, TaskPolicy
 from certcascade.verifiers.mock import MockVerifier, mock_is_correct
 
-EVENTS = ("E1", "E2", "E3", "E4", "E6", "E6m")
+EVENTS = ("E1", "E2", "E3", "E4", "E4h", "E6", "E6m")
+DRIFT_FRAC = {"E4": 0.25, "E4h": 0.08}  # E4h: harsh drift to the hardest 8% (D-101)
+# D-101 traffic-mix monitor (label-free covariate-shift detector, ablation flag): every
+# MIX_EVERY steps a chi-square test compares each family's last MIX_WINDOW difficulty scores
+# with the calibration scores (quantile bins); on p < MIX_P the family's non-strongest cells
+# are revoked (fail-safe up). No labels are spent.
+MIX_MONITOR = True
+MIX_BINS, MIX_WINDOW, MIX_EVERY, MIX_P, MIX_TV = 5, 200, 50, 1e-4, 0.20  # TV: effect size
+
+
+def _mix_reference(cal, pol) -> dict[str, tuple[list[float], list[float]]]:
+    by: dict[str, list[float]] = {}
+    for c in cal:
+        by.setdefault(pol.for_task(c[1]).task_type, []).append(c[2])
+    refs = {fam: traffic_mix.reference(xs, MIX_BINS) for fam, xs in by.items()}
+    return {fam: (r["edges"], r["probs"]) for fam, r in refs.items()}
+
+
+def _mix_shift(window, edges, probs) -> bool:
+    return traffic_mix.shifted(list(window), edges, probs, MIX_P, MIX_TV)[0]
 
 
 @dataclass
@@ -137,7 +159,9 @@ def run_stream(policy: CalibratedPolicy, world: World, stream: list[tuple[Item, 
     arng = random.Random(seed + 1)  # audits (separate, so methods see the same stream)
     eps = policy.meta["epsilon"]
     new_world, comp, announced = _changed(event, world)
-    hard = sorted(stream, key=lambda x: -latent_difficulty(x[0]))[: max(50, len(stream) // 4)]
+    frac = DRIFT_FRAC.get(event, 0.25)
+    n_hard = max(50, int(len(stream) * frac))
+    hard = sorted(stream, key=lambda x: -latent_difficulty(x[0]))[:n_hard]
     pol = copy.deepcopy(policy)
     revoked: set[tuple[str, int]] = set()  # (family, entry index)
     monitors: dict[tuple[str, int], MonitorState] = {}
@@ -148,6 +172,11 @@ def run_stream(policy: CalibratedPolicy, world: World, stream: list[tuple[Item, 
     base_probe = {e: probe(x)[0] for e, x in world.executors.items()} if method != "static" \
         else {}
     cache: dict[tuple[str, int], CalPoint] = {}
+    use_mix = MIX_MONITOR and method in ("N5", "N5-full")
+    mix_ref = _mix_reference(cal, pol) if use_mix else {}
+    mix_win: dict[str, deque] = {}
+    mix_flagged: set[str] = set()
+    mix_false = 0
 
     def pt(w: World, entry: tuple[Item, str, float, float], wid: int) -> CalPoint:
         key = (entry[0].id, wid)
@@ -158,7 +187,7 @@ def run_stream(policy: CalibratedPolicy, world: World, stream: list[tuple[Item, 
     for t in range(steps):
         live = new_world if t >= t_change else world
         wid = 1 if t >= t_change else 0
-        src = hard if (event == "E4" and t >= t_change) else stream
+        src = hard if (event in DRIFT_FRAC and t >= t_change) else stream
         item = src[rng.randrange(len(src))]
         p = pt(live, item, wid)
         tp = pol.for_task(p.task_type)
@@ -189,6 +218,19 @@ def run_stream(policy: CalibratedPolicy, world: World, stream: list[tuple[Item, 
                         if comp in _deps(ftp, j):
                             revoked.add((f, j))
                 recert_at = t + recert_delay
+        # --- traffic-mix monitor (label-free; D-101)
+        if use_mix and fam in mix_ref:
+            w = mix_win.setdefault(fam, deque(maxlen=MIX_WINDOW))
+            w.append(p.score)
+            if t % MIX_EVERY == 0 and len(w) == MIX_WINDOW and fam not in mix_flagged \
+                    and _mix_shift(w, *mix_ref[fam]):
+                mix_flagged.add(fam)
+                if t < t_change:
+                    mix_false += 1
+                for j in range(len(tp.executors) - 1):
+                    revoked.add((fam, j))
+                if detect_at is None and t >= t_change:
+                    detect_at = t
         # --- audits + e-process on certified (non-revoked) cells
         if (fam, entry) not in revoked and o.executor != strongest and \
                 arng.random() < audit_rate:
@@ -215,10 +257,10 @@ def run_stream(policy: CalibratedPolicy, world: World, stream: list[tuple[Item, 
             fresh = calibrate(train_pts, new_cal, list(world.executors), eps, m["delta"],
                               m["guarantee"], m["margin"], 100, policy.estimator_version,
                               m.get("pairings") or {}, m.get("max_escalations", 2))
-            if event == "E4":
+            if event in DRIFT_FRAC:
                 fresh = pol  # nothing to replay: drift is in the traffic, keep audited state
             pol = fresh
-            revoked = {r for r in revoked if event == "E4"}
+            revoked = {r for r in revoked if event in DRIFT_FRAC}
             monitors.clear()
             recert_at = None
 
@@ -233,7 +275,8 @@ def run_stream(policy: CalibratedPolicy, world: World, stream: list[tuple[Item, 
                         sum(w > eps for w in wins), len(wins),
                         None if detect_at is None else detect_at - t_change, labels,
                         mean(run.costs[t_change:]),
-                        f"pre-change windows > eps: {sum(w > eps for w in pre)}/{len(pre)}")
+                        f"pre-change windows > eps: {sum(w > eps for w in pre)}/{len(pre)}"
+                        + (f"; mix false alarms: {mix_false}" if use_mix else ""))
 
 
 def format_stream(rows: list[StreamResult], eps: float) -> str:

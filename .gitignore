@@ -37,3 +37,6 @@ Thumbs.db
 
 # datasets (re-pullable; splits + lock are committed)
 data/raw/
+
+# personal video editing workspace (large media, never commit)
+tbexplain/

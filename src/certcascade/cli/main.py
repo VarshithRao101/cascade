@@ -115,11 +115,12 @@ def labels(
 ) -> None:
     """Collect graded answers of every executor (the label matrix). Paid plans need --approve."""
     from certcascade.evalkit.datasets import load_split
-    from certcascade.executors.api_llm import set_key_wait
+    from certcascade.executors.api_llm import set_key_wait, set_request_deadline
 
     if detached:
         _ignore_ctrl_c()
     set_key_wait(2 * 3600)  # batch job: pause while every key rests, instead of stopping
+    set_request_deadline(None)  # batch job: patience over latency (D-100)
     from certcascade.evalkit.estimate import ApprovalRequired
     from certcascade.evalkit.labels import collect_labels, plan_for
     from certcascade.runtime import build_runtime
@@ -788,7 +789,8 @@ def propose_update_cmd(shift: float = 0.5, apply: bool = typer.Option(
 
 @app.command(name="n5-stream")
 def n5_stream_cmd(events: str = "E1,E2,E3,E4,E6", steps: int = 4000, t_change: int = 1000,
-                  audit_rate: float = 0.05, config_dir: str | None = None) -> None:
+                  audit_rate: float = 0.05, config_dir: str | None = None,
+                  seed: int = 7) -> None:
     """N5 E1-E6 stream experiments on the MOCK world (static vs N5 vs N5 with full
     relabeling): delivered excess over time, detection delay, labels, fail-safe cost."""
     from pathlib import Path
@@ -830,7 +832,7 @@ def n5_stream_cmd(events: str = "E1,E2,E3,E4,E6", steps: int = 4000, t_change: i
         for ev in events.split(","):
             for m in ("static", "N5", "N5-full", "N5-eproc"):
                 rows.append(run_stream(pol, world, stream, cal, train, ev.strip(), m,
-                                       t_change, steps, audit_rate=audit_rate))
+                                       t_change, steps, audit_rate=audit_rate, seed=seed))
         text = format_stream(rows, pol.meta["epsilon"])
         out = Path(rt.cfg.settings.runs_dir) / "n5_stream_report.md"
         out.write_text(text + "\n", encoding="utf-8")

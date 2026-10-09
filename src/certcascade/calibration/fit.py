@@ -25,6 +25,7 @@ from dataclasses import dataclass, field
 
 from certcascade.calibration.bounds import p_value
 from certcascade.calibration.ltt import fixed_sequence, split_delta
+from certcascade.certificate import traffic_mix
 from certcascade.core.ids import sha
 from certcascade.router.policy import CalibratedPolicy, TaskPolicy
 
@@ -292,9 +293,11 @@ def calibrate(train: Sequence[CalPoint], cal: Sequence[CalPoint], executors: lis
     d_fam = split_delta(delta, len(families))
     tasks: dict[str, TaskPolicy] = {}
     ladders: dict[str, list[str]] = {}
+    mix_ref: dict[str, dict] = {}  # D-101: calibration score mix per family (drift monitor)
     for fam, members in families.items():
         tr = [p for p in train if p.task_type in members]
         ca = [p for p in cal if p.task_type in members]
+        mix_ref[fam] = traffic_mix.reference([p.score for p in ca])
         ladder = prune_ladder(tr, executors) if prune else list(executors)
         ladders[fam] = ladder
         pair = {e: v for e, v in (pairings.get(fam) or {}).items() if e in ladder} or None
@@ -316,4 +319,5 @@ def calibrate(train: Sequence[CalPoint], cal: Sequence[CalPoint], executors: lis
                                   "delta_per_family": d_fam, "guarantee": guarantee,
                                   "grid_step": GRID_STEP, "margin": margin,
                                   "pairings": pairings, "ladders": ladders, "prune": prune,
-                                  "max_escalations": max_escalations, "tiebreak": tiebreak})
+                                  "max_escalations": max_escalations, "tiebreak": tiebreak,
+                                  "mix_ref": mix_ref})

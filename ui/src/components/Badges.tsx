@@ -8,9 +8,12 @@ const STATE_STYLE: Record<string, { color: string; label: string; icon: string }
 }
 
 export function CertBadge({ ext }: { ext: CascadeExt }) {
-  const s = STATE_STYLE[ext.certificate.state] ?? STATE_STYLE.UNCERTIFIED
+  const s =
+    ext.assurance === 'fallback'
+      ? { color: 'var(--color-warn)', label: 'Fallback · strongest model', icon: '↑' }
+      : STATE_STYLE[ext.certificate.state] ?? STATE_STYLE.UNCERTIFIED
   const text =
-    ext.certificate.state === 'CERTIFIED'
+    ext.certificate.state === 'CERTIFIED' && ext.assurance !== 'fallback'
       ? `${s.label} · ε ${ext.certificate.epsilon}`
       : s.label
   return (

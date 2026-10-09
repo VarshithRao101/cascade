@@ -18,6 +18,7 @@ import sys
 import time
 from pathlib import Path
 
+START = 0
 NEEDLE = ("The secret code for the vault is 7319. " + "Filler sentence about nothing. " * 900)
 CASES: list[dict] = [
     {"cat": "trick-math", "q": "A bat and a ball cost $1.10 in total. The bat costs $1.00 more "
@@ -75,7 +76,8 @@ def run(out: Path) -> int:
 
     out.mkdir(parents=True, exist_ok=True)
     db = out / "live.db"
-    shutil.copy("runs/cascade.db", db)
+    if not db.exists():
+        shutil.copy("runs/cascade.db", db)
     rt = build_runtime(None, db_path=str(db), runs_dir=str(out))
     rows = []
 
@@ -90,7 +92,7 @@ def run(out: Path) -> int:
         except Exception as e:  # noqa: BLE001
             return None, time.time() - t0, f"{type(e).__name__}: {str(e)[:120]}"
 
-    for c in CASES:
+    for c in CASES[START:]:
         r, dt, err = ask(c["q"])
         ok = None if "gold" not in c or r is None else bool(re.search(c["gold"], r.text, re.I))
         rows.append({"cat": c["cat"], "q": c["q"][:70], "exec": r and r.executor_id,
@@ -108,7 +110,7 @@ def run(out: Path) -> int:
                      "s": round(dt, 1), "correct": r and bool(re.search(g, r.text)),
                      "error": err, "answer": r and r.text[:160]})
         print(json.dumps(rows[-1], ensure_ascii=False)[:300], flush=True)
-    (out / "live_results.json").write_text(json.dumps(rows, indent=1, ensure_ascii=False),
+    (out / f"live_results_{START}.json").write_text(json.dumps(rows, indent=1, ensure_ascii=False),
                                            encoding="utf-8")
     graded = [x for x in rows if x["correct"] is not None]
     print(f"SUMMARY: {len(rows)} questions, errors {sum(1 for x in rows if x['error'])}, "
@@ -122,7 +124,10 @@ def main() -> int:
     ap.add_argument("--dry-run", action="store_true")
     ap.add_argument("--approve", action="store_true")
     ap.add_argument("--out", default="runs/hardcore/live")
+    ap.add_argument("--start", type=int, default=0)
     a = ap.parse_args()
+    global START
+    START = a.start
     n = len(CASES) + len(SESSION)
     if a.dry_run or not a.approve:
         print(f"{n} live questions ({len(CASES)} single + {len(SESSION)} session turns).")
