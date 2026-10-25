@@ -32,6 +32,7 @@ The details are in [docs/03_NOVELTY.md](docs/03_NOVELTY.md).
 - 2026-10-03: **Phase P6 (N5) COMPLETE on the mock world + synthetic change events** (240 tests): fingerprints/probes, change bus, localized revocation, fail-safe map, replay + carry-over recertification, audits + e-process, gated updates, E1-E6 stream experiments. P7 waits for "next".
 - 2026-10-03: **Phase P7 COMPLETE** (248 tests): MCP server (`cascade mcp`), all UI screens, packaging 0.1.0 (fresh-venv install verified), doctor. P8 (Stage B, lab GPU) waits for "next" + GPU details.
 - 2026-10-07: **Real-label results final** (11,750 labels; D-085..D-096): all 3 families CERTIFIED; validation 91.0% at $0.98/1k vs strong-only 91.0% at $3.77 (74% cheaper); 0/20 re-split exceedances. Release candidate 0.2.0 (357 tests). Serving still setup A until the owner switches to D.
+- 2026-10-20: **Frozen test done on 2 providers** (75% and 61% cheaper, excess 1.4% and 1.5% <= 5%); **real provider model swap caught and recertified** (D-112..D-116); patent disclosure v3 final (D-117).
 - Workflow (D-022): split each phase into parts, test each part, run an end-of-phase check, then **stop and wait for "next"**.
 - Every change auto-pushes to the private repo via `scripts/autosync.py` (start: `scripts/start-autosync.ps1`). It only pushes while the repo is private.
 - **At the start of every session, check that the watcher is running** (a `pythonw` process with `autosync` in its command line) and restart it if not. It stops when the app session restarts (seen 2026-10-02).

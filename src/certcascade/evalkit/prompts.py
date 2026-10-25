@@ -21,14 +21,19 @@ FORMAT = {
     "code_tests": "Return one complete, self-contained Python solution in a single "
                   "```python code block, including the required function signature.",
 }
-TEMPLATE_HASH = sha(json.dumps({"pre": SHARED_PREPROMPT, "fmt": FORMAT}, sort_keys=True))
+_FORMAT_V1 = dict(FORMAT)  # the hashed template; frozen so existing label hashes never move
+TEMPLATE_HASH = sha(json.dumps({"pre": SHARED_PREPROMPT, "fmt": _FORMAT_V1}, sort_keys=True))
+# D-120: format lines for grading types added later. Kept OUT of the hash so the existing
+# labels stay valid; only the hard-suite datasets use them, so no prompts mix.
+FORMAT["code_io"] = ("Return one complete Python 3 program in a single ```python code block "
+                     "that reads standard input and writes standard output.")
 
 
 def template_hash(length_class: str | None = None) -> str:
     """Hash of the exact prompt template; labels made with different templates never mix."""
     if length_class is None:
         return TEMPLATE_HASH
-    return sha(json.dumps({"pre": SHARED_PREPROMPT, "fmt": FORMAT, "len": length_class,
+    return sha(json.dumps({"pre": SHARED_PREPROMPT, "fmt": _FORMAT_V1, "len": length_class,
                            "instr": INSTRUCTION[length_class]}, sort_keys=True))
 
 

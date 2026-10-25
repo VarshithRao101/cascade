@@ -64,6 +64,13 @@ def build_cells(policy: CalibratedPolicy, cal: Sequence[CalPoint],
                     deps[f"verifier:{v}"] = fingerprints.get(f"verifier:{v}", v)
                 if fam.tiebreak_after(j):  # D-089: the local voter can pick the answer here
                     deps["tiebreak"] = fingerprints.get("tiebreak", "local")
+            # D-121: G-rel is excess error over the CURRENT strongest executor, so every cell's
+            # loss depends on it even when no path reaches it (found writing the proof).
+            ref = tp.executors[strongest]
+            deps[ref] = fingerprints.get(ref, "?")
+            for suffix in ("@meta", "@probe"):
+                if f"{ref}{suffix}" in fingerprints:
+                    deps[f"{ref}{suffix}"] = fingerprints[f"{ref}{suffix}"]
             cells.append(CellState(
                 key=key, state="CERTIFIED" if tp.certified else "UNCERTIFIED",
                 epsilon=tp.epsilon, delta=tp.delta, n=len(inside), k=k, p_value=tp.p_value,

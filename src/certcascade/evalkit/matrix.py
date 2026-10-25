@@ -10,7 +10,23 @@ from certcascade.evalkit.prompts import TEMPLATE_HASH
 from certcascade.storage.db import Database
 
 TASK_OF_DATASET = {"gsm8k": "math", "math500": "math", "mmlu_pro": "factual",
-                   "humanevalplus": "code", "mbppplus": "code"}
+                   "humanevalplus": "code", "mbppplus": "code",
+                   # hard suite (D-120); used only by worlds that list them in settings
+                   "omnimath": "math", "olympiadbench": "math", "supergpqa": "factual",
+                   "codecontests": "code"}
+_ACTIVE = ["gsm8k", "humanevalplus", "math500", "mbppplus", "mmlu_pro"]
+
+
+def set_active_datasets(names: list[str]) -> None:
+    """The world's datasets (settings.datasets); set once by build_runtime."""
+    unknown = set(names) - set(TASK_OF_DATASET)
+    if unknown:
+        raise ValueError(f"unknown datasets in settings: {sorted(unknown)}")
+    _ACTIVE[:] = sorted(names)
+
+
+def active_datasets() -> list[str]:
+    return list(_ACTIVE)
 
 
 def executor_order(cfg: CascadeConfig) -> list[str]:
@@ -33,18 +49,24 @@ class LabeledItem:
 
 def load_matrix(db: Database, splits: list[str], executors: list[str],
                 datasets: list[str] | None = None,
-                data_dir: str = "data") -> list[LabeledItem]:
+                data_dir: str = "data", fill: frozenset[str] = frozenset()
+                ) -> list[LabeledItem]:
+    """`fill`: executors allowed to be missing (filled as unavailable: wrong, $0). Only for
+    the frozen test, where an executor may have no labels at all (D-114); callers must not
+    score a route through a filled executor."""
     q = ("SELECT item_id, executor_id, correct, cost_usd, latency_ms FROM labels "
          "WHERE prompt_hash=? AND sample=0")
     lab: dict[str, dict[str, tuple[int, float, float]]] = {}
     for r in db.query(q, (TEMPLATE_HASH,)):
         lab.setdefault(r[0], {})[r[1]] = (int(r[2]), float(r[3]), float(r[4]))
-    names = datasets or sorted(TASK_OF_DATASET)
+    names = datasets or active_datasets()
     out: list[LabeledItem] = []
     for split in splits:
         for name in names:
             for it in load_split(name, split, data_dir):
                 row = lab.get(it.id)
+                if row and fill:
+                    row = {**{e: (0, 0.0, 0.0) for e in fill}, **row}
                 if not row or not all(e in row for e in executors):
                     continue
                 out.append(LabeledItem(

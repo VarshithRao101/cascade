@@ -27,6 +27,7 @@ from certcascade.certificate.fingerprint import (
     probe,
 )
 from certcascade.certificate.registry import SqliteCellRegistry
+from certcascade.core.errors import CascadeError
 from certcascade.core.ids import sha
 
 
@@ -50,7 +51,15 @@ def component_fingerprints(pipeline, use_probes: bool = False,
         if store is not None:
             store.record(eid, meta, "meta")
             if use_probes:
-                fps[f"{eid}@probe"] = probe_against_baseline(store, eid, ex)
+                try:
+                    fps[f"{eid}@probe"] = probe_against_baseline(store, eid, ex)
+                except CascadeError as e:  # outage or quota is not a model change: keep
+                    print(f"probe skipped for {eid}: {str(e)[:120]}")  # the last baseline
+                    if store.current_baseline(eid):
+                        fps[f"{eid}@probe"] = store.current_baseline(eid)
+                served = served_identity_change(store, eid, ex)
+                if served is not None:  # D-113: the provider now serves another model name
+                    fps[eid] = fps[f"{eid}@meta"] = served
             elif store.current_baseline(eid):
                 fps[f"{eid}@probe"] = store.current_baseline(eid)
     for v in pipeline.cfg.verifiers.verifiers:
@@ -66,6 +75,24 @@ def component_fingerprints(pipeline, use_probes: bool = False,
         fps["policy"] = d[1].version
     fps["template"] = TEMPLATE_HASH
     return fps
+
+
+def served_identity_change(store: FingerprintStore, eid: str, ex) -> str | None:
+    """D-113 (real swap, D-112): after a live call, the executor's identity includes the model
+    name the provider reported. The certificate was computed from the calibration labels, whose
+    provenance records the identity that answered them; a served identity outside that set is
+    a model change. Returns the new "meta:" fingerprint, or None (no call made, no
+    calibration labels, or same identity)."""
+    if not getattr(ex, "_reported", None):
+        return None
+    ref = {r[0] for r in store.db.query(
+        "SELECT DISTINCT model_fingerprint FROM labels WHERE executor_id=? AND "
+        "split='calibration'", (eid,))}
+    fp = ex.fingerprint()
+    if not ref or fp in ref:
+        return None
+    store.record(eid, "meta:" + fp, "served")
+    return "meta:" + fp
 
 
 def new_baseline(store: FingerprintStore, eid: str, ex, runs: int = BASELINE_RUNS) -> str:
@@ -106,13 +133,33 @@ def _kind(component: str) -> str:
     return "model"
 
 
-def check_changes(registry: SqliteCellRegistry, current: dict[str, str]) -> ChangeReport:
+def verifier_users(verifiers) -> dict[str, set[str]]:
+    """Executor id -> the verifier deps ("verifier:<id>") whose checks call that executor
+    (agreement verifiers and the composites that contain them)."""
+    kinds = {v.id: v for v in verifiers}
+    users: dict[str, set[str]] = {}
+    for v in verifiers:
+        members = [kinds[m] for m in v.members] if v.kind == "all" else [v]
+        for m in members:
+            if m.kind == "agreement" and m.executor:
+                users.setdefault(m.executor, set()).add(f"verifier:{v.id}")
+    return users
+
+
+def check_changes(registry: SqliteCellRegistry, current: dict[str, str],
+                  verifiers=None) -> ChangeReport:
+    """`verifiers` (the configured list) lets an executor change also revoke the cells whose
+    VERIFIER calls that executor (D-113; found on the real swap of D-112: t1b's cells are
+    checked by agree-t1a, so a t1a swap changes their verifier)."""
     rep = ChangeReport(checked=dict(current))
+    users = verifier_users(verifiers) if verifiers else {}
     # Behavioral baselines adopted after calibration: cells that depend on the executor but
     # never recorded a baseline take the current one (adoption is not a change).
     for comp, fp in current.items():
         if comp.endswith("@probe"):
             registry.adopt_dep(comp.removesuffix("@probe"), comp, fp)
+    if "tiebreak" in current:  # placeholder from calibration (cells.py): adopt, not a change
+        registry.adopt_placeholder("tiebreak", "local", current["tiebreak"])
     recorded: dict[str, set[str]] = {}
     for cell in registry.list_cells():
         if cell.state == "REVOKED":
@@ -132,6 +179,10 @@ def check_changes(registry: SqliteCellRegistry, current: dict[str, str]) -> Chan
         if old is None:
             continue
         cells = registry.revoke(comp, new, f"{_kind(comp)} change: {comp}", kind=_kind(comp))
+        for vdep in sorted(users.get(comp, ())):  # verifiers that call the changed executor
+            cells += registry.revoke(vdep, f"{new}|{comp}",
+                                     f"verifier change: {vdep} calls changed {comp}",
+                                     kind="verifier")
         rep.changed[comp] = (old, new)
         rep.revoked[comp] = cells
     return rep

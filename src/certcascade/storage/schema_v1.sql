@@ -112,3 +112,11 @@ CREATE TABLE IF NOT EXISTS tiebreak_labels (
   energy_j REAL,
   ts TEXT NOT NULL
 );
+
+-- D-106: signed answer certificates, revocation list, recall, dependency DAG
+CREATE TABLE IF NOT EXISTS answer_certs (
+  cert_id TEXT PRIMARY KEY, ts TEXT, query_id TEXT, query_hash TEXT, answer_hash TEXT,
+  cell_id TEXT, epoch INT, assurance TEXT, eps REAL, delta REAL, deps JSON, parents JSON,
+  query_text TEXT, status TEXT DEFAULT 'valid', revoked_at TEXT, reason TEXT,
+  corrected_by TEXT);
+CREATE INDEX IF NOT EXISTS answer_certs_cell ON answer_certs(cell_id, epoch, ts);

@@ -20,6 +20,8 @@ Loss (per item, delivered answer from executor e):
 from __future__ import annotations
 
 import itertools
+import math
+import os
 from collections.abc import Sequence
 from dataclasses import dataclass, field
 
@@ -220,10 +222,12 @@ def calibrate_family(train: Sequence[CalPoint], cal: Sequence[CalPoint], executo
     n = len(cal)
     cache: dict[tuple, tuple[int, float]] = {}
 
+    r = math.ceil(HEADROOM * n)  # D-102: reserved slack for zero-label transfer (N6)
+
     def p_of(c) -> float:
         k, cost = cal_eval(c)
         cache[c] = (k, cost)
-        return p_value(k, n, epsilon)
+        return p_value(k + r, n, epsilon)  # stricter than k alone: validity is unchanged
 
     res = fixed_sequence(order, p_of, delta_family)
     if res.certified:
@@ -231,6 +235,7 @@ def calibrate_family(train: Sequence[CalPoint], cal: Sequence[CalPoint], executo
         k, _ = cache[best]
         pol = mk(best)
         pol.certified, pol.n, pol.k, pol.p_value = True, n, k, p_value(k, n, epsilon)
+        pol.headroom = r
         pol.note = (f"{len(res.certified)} of {len(order)} candidates certified "
                     f"(stopped at {res.stopped_at})")
         return pol
@@ -254,6 +259,10 @@ def families_for(cal: Sequence[CalPoint], min_family_n: int = 100) -> dict[str, 
     return families
 
 
+# D-102 headroom certificates: certify with r = ceil(HEADROOM * n) reserved extra errors, so a
+# later change of up to r delivered answers keeps the certificate with zero labels (N6).
+# Costs a little routing slack; 0 = off (cost-optimal, no slack). Experiments: env var.
+HEADROOM = float(os.environ.get("CASCADE_HEADROOM", "0") or 0)
 PRUNE_DOMINATED = True  # D-085 ablation flag: drop dominated executors from a family's ladder
 PRUNE_MIN_TRAIN = 30  # need this many complete TRAIN points per family before pruning
 
@@ -277,6 +286,33 @@ def prune_ladder(train: Sequence[CalPoint], executors: list[str],
     return keep + [executors[-1]]
 
 
+VALUE_DELTA = os.environ.get("CASCADE_VALUE_DELTA", "0") == "1"  # D-103 ablation flag (N7)
+
+
+def value_weighted_delta(train: Sequence[CalPoint], families: dict[str, list[str]],
+                         executors: list[str], delta: float, floor: float = 0.25
+                         ) -> dict[str, float]:
+    """N7 (D-103): split the risk budget delta across families in proportion to the money
+    a certificate can save there (TRAIN traffic share x mean gap between the strongest and
+    the cheapest executor's cost), with a floor of `floor` x the equal share so no family is
+    starved. Uses TRAIN only, fixed before the calibration data is seen, and the parts sum
+    to delta, so the union bound (Bonferroni) and the guarantee are unchanged."""
+    strongest = executors[-1]
+    raw = {}
+    for fam, members in families.items():
+        pts = [p for p in train if p.task_type in members]
+        if not pts:
+            raw[fam] = 0.0
+            continue
+        share = len(pts) / max(1, len(train))
+        gap = sum(p.cost[strongest] - min(p.cost[e] for e in executors) for p in pts) / len(pts)
+        raw[fam] = share * max(0.0, gap)
+    mean = sum(raw.values()) / max(1, len(raw))
+    w = {f: max(v, floor * mean) for f, v in raw.items()}
+    tot = sum(w.values()) or 1.0
+    return {f: delta * v / tot for f, v in w.items()}
+
+
 def calibrate(train: Sequence[CalPoint], cal: Sequence[CalPoint], executors: list[str],
               epsilon: float, delta: float, guarantee: str = "G-rel", margin: bool = True,
               min_family_n: int = 100, estimator_version: str = "",
@@ -291,6 +327,8 @@ def calibrate(train: Sequence[CalPoint], cal: Sequence[CalPoint], executors: lis
     prune = PRUNE_DOMINATED if prune is None else prune
     tiebreak = TIEBREAK_DEFAULT if tiebreak is None else tiebreak
     d_fam = split_delta(delta, len(families))
+    d_of = (value_weighted_delta(train, families, executors, delta) if VALUE_DELTA
+            else dict.fromkeys(families, d_fam))
     tasks: dict[str, TaskPolicy] = {}
     ladders: dict[str, list[str]] = {}
     mix_ref: dict[str, dict] = {}  # D-101: calibration score mix per family (drift monitor)
@@ -301,13 +339,13 @@ def calibrate(train: Sequence[CalPoint], cal: Sequence[CalPoint], executors: lis
         ladder = prune_ladder(tr, executors) if prune else list(executors)
         ladders[fam] = ladder
         pair = {e: v for e, v in (pairings.get(fam) or {}).items() if e in ladder} or None
-        pol = calibrate_family(tr, ca, ladder, epsilon, d_fam, guarantee, margin, fam,
+        pol = calibrate_family(tr, ca, ladder, epsilon, d_of[fam], guarantee, margin, fam,
                                pair, max_escalations, tiebreak)
         tasks[fam] = pol
         if fam == "pooled":
             for t in members:
                 tasks[t] = TaskPolicy(t, ladder, pol.cuts, margin, pol.certified, epsilon,
-                                      d_fam, guarantee, pol.n, pol.k, pol.p_value,
+                                      d_of[fam], guarantee, pol.n, pol.k, pol.p_value,
                                       pooled_into="pooled", note="pooled family",
                                       verify=pol.verify, pairing=dict(pol.pairing),
                                       max_escalations=max_escalations,
@@ -316,7 +354,8 @@ def calibrate(train: Sequence[CalPoint], cal: Sequence[CalPoint], executors: lis
     cal_hash = sha("|".join(sorted(p.item_id for p in cal)), 16)
     return CalibratedPolicy(tasks, estimator_version, cal_hash,
                             meta={"epsilon": epsilon, "delta": delta, "families": families,
-                                  "delta_per_family": d_fam, "guarantee": guarantee,
+                                  "delta_per_family": d_fam, "delta_by_family": d_of,
+                                  "guarantee": guarantee,
                                   "grid_step": GRID_STEP, "margin": margin,
                                   "pairings": pairings, "ladders": ladders, "prune": prune,
                                   "max_escalations": max_escalations, "tiebreak": tiebreak,

@@ -9,6 +9,8 @@ Methods (all replayed exactly from the label + verifier matrices):
   global-beta  PriceCheck-style: β/φ pooled over generator tiers, risk PREDICTED by composing
                them under independence; cheapest candidate whose predicted risk <= ε
   N1           tier-conditional pairing + end-to-end LTT certification (no independence)
+  RACER-style  LTT risk control over the RouteLLM-BERT router score (D-119, lit_baselines)
+  CRC          conformal risk control in expectation over D-lite's candidates (D-119)
 Metrics on held-out data: excess error vs strong-only (G-rel), accuracy, $/1k queries,
 escalation rate, and the SILENT-FAILURE rate = delivered answers that are wrong although a
 verifier passed them (the failure mode "Cheap Verifiers" shows a cascade cannot see).
@@ -35,12 +37,13 @@ from certcascade.calibration.n1 import attach_verdicts, family_of, pairings_for,
 from certcascade.core.flags import Flags
 from certcascade.estimator import DifficultyEstimator
 from certcascade.evalkit.calibrate_run import to_points
+from certcascade.evalkit.lit_baselines import crc_policy, racer_policy
 from certcascade.evalkit.matrix import executor_order, load_matrix, load_verifier_matrix
 from certcascade.router.policy import CalibratedPolicy, TaskPolicy
 from certcascade.runtime import Runtime
 from certcascade.verifiers import verifier_family
 
-METHODS = ("A", "D-lite", "naive", "global-beta", "N1")
+METHODS = ("A", "D-lite", "naive", "global-beta", "N1", "RACER-style", "CRC")
 
 
 @dataclass
@@ -68,6 +71,8 @@ class N1Report:
     beta_table: list[tuple] = field(default_factory=list)
     pairings: dict = field(default_factory=dict)
     global_pairings: dict = field(default_factory=dict)
+    split: str = "validation"  # evaluation split ("test" only for the final run, D-108)
+    unavailable: dict[str, str] = field(default_factory=dict)  # method -> why N/A (D-114)
 
 
 # ----------------------------------------------------------------- policies per method
@@ -155,6 +160,8 @@ def replay(points: Sequence[CalPoint], pick, executors: list[str], method: str) 
         pol = pick(p)
         if pol is None:
             ex, c, e, vp = strong, p.cost[strong], 0, False
+        elif hasattr(pol, "deliver"):  # two-model score router (RACER-style)
+            (ex, c), e, vp = pol.deliver(p), 0, False
         else:
             o = simulate(p, pol)
             ex, c, e, vp = o.executor, o.cost, o.escalations, o.verified_pass
@@ -175,9 +182,19 @@ def _pickers(policies: dict[str, dict[str, TaskPolicy]], fam_of: dict[str, str])
     return out
 
 
+def router_scores(rt: Runtime, ex: list[str]) -> dict[str, float]:
+    """RouteLLM-BERT strong-win scores for every labelled item (local CPU, cached)."""
+    from certcascade.evalkit.routellm_b import score_items
+
+    items = [li.item for li in load_matrix(
+        rt.db, ["train", "calibration", "audit", "validation", "test"], ex, fill=frozenset(ex))]
+    return {k: v["score"] for k, v in score_items(items).items()}
+
+
 # ----------------------------------------------------------------- main entry
 def evaluate_n1(rt: Runtime, est: DifficultyEstimator, policy: CalibratedPolicy,
-                resplits: int = 20, seed: int = 20261002) -> N1Report:
+                resplits: int = 20, seed: int = 20261002,
+                eval_split: str = "validation") -> N1Report:
     cfg = rt.cfg
     ex = executor_order(cfg)
     eps, dlt = policy.meta["epsilon"], policy.meta["delta"]
@@ -186,12 +203,17 @@ def evaluate_n1(rt: Runtime, est: DifficultyEstimator, policy: CalibratedPolicy,
     if not vm:
         raise RuntimeError("no verifier labels: run `cascade verify-labels` first")
 
-    def pts(splits: list[str]) -> list[CalPoint]:
-        out = to_points(est, load_matrix(rt.db, splits, ex))
+    def pts(splits: list[str], fill: frozenset[str] = frozenset()) -> list[CalPoint]:
+        out = to_points(est, load_matrix(rt.db, splits, ex, fill=fill))
         attach_verdicts(out, vm)
         return out
 
-    train, cal, val, aud = pts(["train"]), pts(["calibration"]), pts(["validation"]), \
+    # D-114: on the frozen test an executor can have no labels at all (t2a's provider down);
+    # it is filled as unavailable and every method that could route to it is reported N/A
+    missing = frozenset() if eval_split != "test" else frozenset(
+        e for e in ex if not rt.db.query(
+            "SELECT 1 FROM labels WHERE split='test' AND executor_id=? LIMIT 1", (e,)))
+    train, cal, val, aud = pts(["train"]), pts(["calibration"]), pts([eval_split], missing), \
         pts(["audit"])
     families = families_for(cal)
     fam_of = family_of(families)
@@ -204,6 +226,7 @@ def evaluate_n1(rt: Runtime, est: DifficultyEstimator, policy: CalibratedPolicy,
     pair_glob = pairings_for(aud, families, ex, eps, flags_glob, cfg.verifiers.pairing,
                              exec_family, ver_family)
     rates = global_rates(aud, families, ex)
+    scores = router_scores(rt, ex)
 
     def fit_all(cal_pts: list[CalPoint]) -> dict[str, dict[str, TaskPolicy]]:
         d_lite = calibrate(train, cal_pts, ex, eps, dlt, policy.meta["guarantee"],
@@ -224,12 +247,27 @@ def evaluate_n1(rt: Runtime, est: DifficultyEstimator, policy: CalibratedPolicy,
             out["global-beta"][fam] = global_beta_policy(
                 fam_cal, fam, ex, pair_glob.get(fam, {}), b, f, eps, max_esc,
                 policy.meta["margin"])
+            # literature baselines use the same per-family ladder as N1 (same models)
+            ladder = n1.meta["ladders"].get(fam, ex)
+            fam_tr = [p for p in train if p.task_type in members]
+            out["RACER-style"][fam] = racer_policy(fam_tr, fam_cal, ladder, scores, eps,
+                                                   n1.meta["delta_per_family"])
+            out["CRC"][fam] = crc_policy(fam_cal, fam, ladder, eps, policy.meta["margin"])
         return out
 
     pols = fit_all(cal)
     pick = _pickers(pols, fam_of)
-    rep = N1Report(eps, dlt, [replay(val, pick[m], ex, m) for m in METHODS],
-                   pairings=pair_n1, global_pairings=pair_glob, resplits=resplits)
+    na: dict[str, str] = {}
+    if missing:
+        test_fams = {fam_of.get(p.task_type, "") for p in val}
+        for m in METHODS:
+            used = {e for f in test_fams for e in (pols[m].get(f).executors
+                    if pols[m].get(f) else [ex[-1]])}
+            if used & missing:
+                na[m] = f"ladder uses {sorted(used & missing)} (no test labels)"
+    rep = N1Report(eps, dlt, [replay(val, pick[m], ex, m) for m in METHODS if m not in na],
+                   pairings=pair_n1, global_pairings=pair_glob, resplits=resplits,
+                   unavailable=na)
     cells = audit(records(aud, families, ex), by_band=False)
     rep.beta_table = sorted((c.family, c.verifier, c.executor, c.n_wrong, c.beta, c.beta_ucb)
                             for c in cells.values())
@@ -265,7 +303,7 @@ def evaluate_n1(rt: Runtime, est: DifficultyEstimator, policy: CalibratedPolicy,
 
 def format_n1(rep: N1Report) -> str:
     med = lambda v: sorted(v)[len(v) // 2]  # noqa: E731
-    lines = [f"X-N1 replay on 'validation' (eps={rep.epsilon}, delta={rep.delta}; G-rel)",
+    lines = [f"X-N1 replay on '{rep.split}' (eps={rep.epsilon}, delta={rep.delta}; G-rel)",
              "| Method | n | accuracy | excess vs strong | $/1k q | escalated | "
              "silent failures | verifier-accepted |", "|---|---|---|---|---|---|---|---|"]
     for r in rep.rows:
@@ -276,6 +314,8 @@ def format_n1(rep: N1Report) -> str:
                   "(any family; raw = realized excess > eps; significant = 95% LCB > eps):",
               "| Method | raw exceedances | significant violations | median cost vs strong |",
               "|---|---|---|---|"]
+    for m, why in rep.unavailable.items():
+        lines.insert(3, f"| {m} | N/A: {why} | | | | | | |")
     for m in METHODS:
         cr = rep.cost_ratio.get(m, [1.0])
         lines.append(f"| {m} | {rep.raw.get(m, 0)} | {rep.significant.get(m, 0)} | "

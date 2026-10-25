@@ -179,8 +179,29 @@ def same_result(x: str, y: str) -> bool:
     return x == y or _same(_value(x), _value(y))
 
 
+def io_agree(question: str, a: str, b: str, timeout_s: float = 10.0) -> bool | None:
+    """Contest problems (D-120): both programs run on the prompt's example inputs; they
+    agree when every output matches token-wise. None when the prompt shows no examples."""
+    from certcascade.evalkit import io_harness
+
+    cases = io_harness.examples(question)
+    if not cases:
+        return None
+    _, oa = io_harness.run_cases(extract_code(a), cases, timeout_s, run_python)
+    _, ob = io_harness.run_cases(extract_code(b), cases, timeout_s, run_python)
+    if oa is None and ob is None:
+        return None
+    if oa is None or ob is None:
+        return False
+    return all(io_harness.same_output(x, y) for x, y in zip(oa, ob, strict=True))
+
+
 def code_agree(question: str, a: str, b: str, timeout_s: float = 10.0,
                lenient: bool | None = None) -> bool | None:
+    from certcascade.evalkit.io_harness import EX_IN
+
+    if EX_IN in question:
+        return io_agree(question, a, b, timeout_s)
     calls = probe_calls(question)
     if not calls:
         return None

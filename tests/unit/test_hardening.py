@@ -164,12 +164,12 @@ def test_live_traffic_mix_monitor_quiet_on_normal_traffic(tmp_path):
 
     from certcascade.core.types import Message, TaskRequest
     from certcascade.evalkit.datasets import load_split
-    from certcascade.evalkit.matrix import TASK_OF_DATASET
+    from certcascade.evalkit.matrix import active_datasets
 
     db = tmp_path / "mock.db"
     shutil.copy("runs/mockcheck/cascade.db", db)
     rt = build_runtime("runs/mockcheck/config", db_path=str(db), runs_dir=str(tmp_path))
-    pool = [it for ds in TASK_OF_DATASET for sp in ("validation", "audit")
+    pool = [it for ds in active_datasets() for sp in ("validation", "audit")
             for it in load_split(ds, sp)]
     rng = random.Random(3)
     for i in range(600):

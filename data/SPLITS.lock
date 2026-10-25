@@ -1,4 +1,24 @@
 {
+  "codecontests": {
+    "hashes": {
+      "audit": "2061782511232e22",
+      "calibration": "12287f04c07b4def",
+      "test": "6461eee6da869ae9",
+      "train": "ab28dd27b74d38c0",
+      "validation": "946b246adc8d7a19"
+    },
+    "license": "CC-BY-4.0 (HF card)",
+    "n": 625,
+    "seed": 20261002,
+    "sizes": {
+      "audit": 62,
+      "calibration": 158,
+      "test": 125,
+      "train": 218,
+      "validation": 62
+    },
+    "source": "deepmind/code_contests"
+  },
   "gsm8k": {
     "hashes": {
       "audit": "9135a0b735fd13cb",
@@ -98,5 +118,65 @@
       "validation": 140
     },
     "source": "TIGER-Lab/MMLU-Pro"
+  },
+  "olympiadbench": {
+    "hashes": {
+      "audit": "4da7b44c5b09daaf",
+      "calibration": "df4affb4601c921e",
+      "test": "3802e7b94c83ed0b",
+      "train": "1548afd8dd7315dd",
+      "validation": "3ee9120f33bc5063"
+    },
+    "license": "Apache-2.0 (HF card)",
+    "n": 573,
+    "seed": 20261002,
+    "sizes": {
+      "audit": 58,
+      "calibration": 143,
+      "test": 114,
+      "train": 200,
+      "validation": 58
+    },
+    "source": "Hothan/OlympiadBench"
+  },
+  "omnimath": {
+    "hashes": {
+      "audit": "dc7c69c319e21d5a",
+      "calibration": "2e1a222baea3ac79",
+      "test": "6a80d8b58f0bc42f",
+      "train": "46e0bff8491d9216",
+      "validation": "cff27f399729e60a"
+    },
+    "license": "Apache-2.0 (HF card)",
+    "n": 900,
+    "seed": 20261002,
+    "sizes": {
+      "audit": 90,
+      "calibration": 224,
+      "test": 180,
+      "train": 315,
+      "validation": 91
+    },
+    "source": "KbsdJames/Omni-MATH"
+  },
+  "supergpqa": {
+    "hashes": {
+      "audit": "6b437ebf02ddf457",
+      "calibration": "481bd21c536810bf",
+      "test": "741e0872ef70cf92",
+      "train": "3f974a2b6cf3635e",
+      "validation": "055a90e90f88b99b"
+    },
+    "license": "ODC-By (HF card)",
+    "n": 1302,
+    "seed": 20261002,
+    "sizes": {
+      "audit": 128,
+      "calibration": 330,
+      "test": 259,
+      "train": 455,
+      "validation": 130
+    },
+    "source": "m-a-p/SuperGPQA"
   }
 }

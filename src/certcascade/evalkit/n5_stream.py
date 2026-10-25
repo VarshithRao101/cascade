@@ -29,6 +29,7 @@ is SYNTHETIC: it tests the mechanism, not real models.
 from __future__ import annotations
 
 import copy
+import os
 import random
 from collections import deque
 from dataclasses import dataclass, field
@@ -141,6 +142,40 @@ def _changed(event: str, world: World) -> tuple[World, str, bool]:
     return w, "traffic", False  # E4: nothing changes in the system
 
 
+TRANSFER = True  # D-102 ablation flag (N6)
+RECERT_STAGED = os.environ.get("CASCADE_RECERT_STAGED", "0") == "1"  # label budget: 1 family/step
+N8_ORDER = os.environ.get("CASCADE_N8", "1") == "1"  # D-104 ablation flag (N8 priority order)
+
+
+def _n6_kept(pol, world, live, cal, comp, pt, wid) -> set[str]:
+    """N6 (D-102): families whose certificate survives the change with 0 labels: the
+    worst case k_old + (calibration items whose outcome-relevant data for `comp` changed)
+    still passes the family's exact test."""
+    from certcascade.calibration.bounds import p_value
+
+    kept = set()
+    for f, ftp in pol.tasks.items():
+        if ftp.pooled_into or not ftp.certified:
+            continue
+        if not any(comp in _deps(ftp, j) for j in range(len(ftp.executors))):
+            continue
+        d = 0
+        for c in cal:
+            if pol.for_task(c[1]).task_type != ftp.task_type:
+                continue
+            a, b = pt(world, c, 0), pt(live, c, wid)
+            entry = ftp.route(a.score, a.uncertainty)[0]
+            oa, ob = simulate(a, ftp, entry), simulate(b, ftp, entry)
+            # label-free: the delivered answer changes only if the path ends elsewhere, or
+            # it ends at the changed executor and that executor's answer changed (mock:
+            # answer identity is represented by its graded outcome)
+            d += oa.executor != ob.executor or (
+                oa.executor == comp and a.correct.get(comp) != b.correct.get(comp))
+        if p_value(ftp.k + d, ftp.n, ftp.epsilon) <= ftp.delta:
+            kept.add(f)
+    return kept
+
+
 def _deps(tp: TaskPolicy, entry: int) -> set[str]:
     out, i, esc = {tp.executors[entry]}, entry, 0
     while (v := tp.verifier_for(i)) is not None:
@@ -177,6 +212,10 @@ def run_stream(policy: CalibratedPolicy, world: World, stream: list[tuple[Item, 
     mix_win: dict[str, deque] = {}
     mix_flagged: set[str] = set()
     mix_false = 0
+    n6_kept: set[str] = set()
+    lost: dict[str, float] = {}  # N8: money spent on fail-safe per family so far
+    staged: list = []  # N8: (fresh policy, ordered families, flips per family)
+    next_adopt = None
 
     def pt(w: World, entry: tuple[Item, str, float, float], wid: int) -> CalPoint:
         key = (entry[0].id, wid)
@@ -196,7 +235,10 @@ def run_stream(policy: CalibratedPolicy, world: World, stream: list[tuple[Item, 
         if method != "static" and (fam, entry) in revoked:
             # fail-safe: cheapest certified entry above, else the strongest
             ups = [j for j in range(entry + 1, len(tp.executors)) if (fam, j) not in revoked]
+            planned = entry
             entry = ups[0] if ups else len(tp.executors) - 1
+            lost[fam] = lost.get(fam, 0.0) + max(
+                0.0, p.cost[tp.executors[entry]] - p.cost[tp.executors[planned]])
         o = simulate(p, tp, entry)
         strongest = tp.executors[-1]
         loss = int(not p.correct[o.executor] and p.correct[strongest])
@@ -211,13 +253,19 @@ def run_stream(policy: CalibratedPolicy, world: World, stream: list[tuple[Item, 
                 fired = probe(live.executors[comp])[0] != base_probe[comp]
             if fired:
                 detect_at = t
+                kept = (_n6_kept(pol, world, live, cal, comp, pt, wid)
+                        if TRANSFER and method == "N5" else set())
+                n6_kept |= kept
                 for f, ftp in pol.tasks.items():
-                    if ftp.pooled_into:
+                    if ftp.pooled_into or f in kept:
                         continue
                     for j in range(len(ftp.executors)):
                         if comp in _deps(ftp, j):
                             revoked.add((f, j))
-                recert_at = t + recert_delay
+                if any(comp in _deps(ftp, j) for f, ftp in pol.tasks.items()
+                       if not ftp.pooled_into and f not in kept
+                       for j in range(len(ftp.executors))):
+                    recert_at = t + recert_delay
         # --- traffic-mix monitor (label-free; D-101)
         if use_mix and fam in mix_ref:
             w = mix_win.setdefault(fam, deque(maxlen=MIX_WINDOW))
@@ -259,10 +307,28 @@ def run_stream(policy: CalibratedPolicy, world: World, stream: list[tuple[Item, 
                               m.get("pairings") or {}, m.get("max_escalations", 2))
             if event in DRIFT_FRAC:
                 fresh = pol  # nothing to replay: drift is in the traffic, keep audited state
-            pol = fresh
-            revoked = {r for r in revoked if event in DRIFT_FRAC}
+            if RECERT_STAGED and event not in DRIFT_FRAC and method != "N5-full":
+                # N8 (D-104): a limited label budget recertifies one family per interval
+                labels -= flips  # charged per family when it is adopted
+                fams = sorted({f for f, _ in revoked})
+                fl = {f: sum(1 for c, a, b in zip(cal, old_cal, new_cal, strict=True)
+                             if pol.for_task(c[1]).task_type == f and (
+                                 a.correct != b.correct or a.vpass != b.vpass)) for f in fams}
+                if N8_ORDER:  # most money recovered per label first
+                    fams.sort(key=lambda f: -lost.get(f, 0.0) / max(1, fl[f]))
+                staged = [fresh, fams, fl]
+                next_adopt = t
+            else:
+                pol = fresh
+                revoked = {r for r in revoked if event in DRIFT_FRAC}
             monitors.clear()
             recert_at = None
+        if staged and next_adopt is not None and t >= next_adopt and staged[1]:
+            f = staged[1].pop(0)
+            pol.tasks[f] = staged[0].tasks[f]
+            revoked = {r for r in revoked if r[0] != f}
+            labels += staged[2][f]
+            next_adopt = t + recert_delay
 
     def mean(xs):
         return sum(xs) / max(1, len(xs))
@@ -276,7 +342,8 @@ def run_stream(policy: CalibratedPolicy, world: World, stream: list[tuple[Item, 
                         None if detect_at is None else detect_at - t_change, labels,
                         mean(run.costs[t_change:]),
                         f"pre-change windows > eps: {sum(w > eps for w in pre)}/{len(pre)}"
-                        + (f"; mix false alarms: {mix_false}" if use_mix else ""))
+                        + (f"; mix false alarms: {mix_false}" if use_mix else "")
+                        + (f"; N6 kept: {','.join(sorted(n6_kept))}" if n6_kept else ""))
 
 
 def format_stream(rows: list[StreamResult], eps: float) -> str:

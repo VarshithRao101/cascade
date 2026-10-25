@@ -19,7 +19,9 @@ from certcascade.ledger.costs import Pricer
 
 # ASSUMPTION: expected output tokens per task type (concise pre-prompt in force).
 OUT_TOKENS_ASSUMED = {"math": 350, "mc": 60, "code": 400, "factual": 60, "chat": 150,
-                      "reasoning": 300, "other": 200, "judge": 20}
+                      "reasoning": 300, "other": 200, "judge": 20,
+                      # D-120 hard suite, ASSUMED until a pilot measures them
+                      "math_hard": 3000, "mc_hard": 1200, "code_hard": 2500}
 CONTINUATION_MARGIN = 1.10  # ASSUMPTION: +10% for truncation continuations and retries
 
 

@@ -143,12 +143,25 @@ def reference_response(item: Item) -> str:
         return "$" + chr(92) + "boxed{" + item.answer + "}$"
     if item.grading == "mc":
         return f"Answer: {item.answer}"
-    if item.grading == "code_tests":
+    if item.grading in ("code_tests", "code_io"):
         return "```python\n" + item.answer + "\n```"
     return f"Answer: {item.answer}"
 
 
+def grade_code_io(text: str, item: Item) -> tuple[bool, str | None]:
+    """Contest problems (D-120): the program must print the expected output on every hidden
+    case (token-wise), within a budget of 2x the problem's time limit per case."""
+    from certcascade.evalkit.io_harness import load_cases, run_cases
+
+    cases = load_cases(item.tests)
+    budget = 5.0 + 2.0 * float(item.meta.get("time_limit", 2)) * len(cases)
+    ok, outs = run_cases(extract_code(text), cases, budget, run_python)
+    return ok, "pass" if ok else ("crash/timeout" if outs is None else "fail")
+
+
 def grade(item: Item, text: str) -> tuple[bool, str | None]:
+    if item.grading == "code_io":
+        return grade_code_io(text, item)
     if item.grading == "numeric":
         return grade_numeric(text, item.answer)
     if item.grading == "math_expr":

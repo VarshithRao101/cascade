@@ -49,6 +49,7 @@ class CascadeExt(BaseModel):
     detailed: bool = False
     session_id: str | None = None
     task_hint: str | None = None
+    depends_on: list[str] = Field(default_factory=list)  # D-106: parent answer certificates
 
 
 class ChatRequest(BaseModel):
@@ -117,7 +118,8 @@ def create_app(rt: Runtime) -> FastAPI:
             messages=[Message(role="system" if m.role == "developer" else m.role,
                               content=m.text()) for m in req.messages],
             overrides=Overrides(epsilon=ext.epsilon, detailed=ext.detailed,
-                                task_hint=ext.task_hint),  # type: ignore[arg-type]
+                                task_hint=ext.task_hint,  # type: ignore[arg-type]
+                                depends_on=ext.depends_on),
             meta=req.metadata or {},
         )
         try:
@@ -129,6 +131,7 @@ def create_app(rt: Runtime) -> FastAPI:
             "assurance": resp.assurance, "certificate": resp.certificate.model_dump(),
             "tier": resp.tier, "executor_id": resp.executor_id, "escalations": resp.escalations,
             "cost_usd": resp.cost_usd, "cost_terms": resp.cost_terms, "trace_id": resp.trace_id,
+            "answer_certificate": resp.answer_certificate,
         }
         usage = {"prompt_tokens": resp.tokens_in, "completion_tokens": resp.tokens_out,
                  "total_tokens": resp.tokens_in + resp.tokens_out}
@@ -156,6 +159,30 @@ def create_app(rt: Runtime) -> FastAPI:
             yield "data: [DONE]\n\n"
 
         return StreamingResponse(chunks(), media_type="text/event-stream")
+
+    # D-106: answer certificates, revocation list, recall feed
+    @app.get("/cascade/v1/answer-key")
+    def answer_key() -> dict:
+        return {"alg": "Ed25519", "public_key_pem": rt.pipeline.signer.public_pem()}
+
+    @app.get("/cascade/v1/answers/{cert_id}", dependencies=[Depends(auth)])
+    def answer_status(cert_id: str) -> dict:
+        from certcascade.certificate import answer_cert
+
+        st = answer_cert.status(rt.db, cert_id)
+        if st is None:
+            raise HTTPException(status_code=404, detail="unknown answer certificate")
+        return st
+
+    @app.get("/cascade/v1/revocations", dependencies=[Depends(auth)])
+    def revocations(since: str | None = None) -> dict:
+        from certcascade.certificate import answer_cert
+
+        return {"revoked": answer_cert.crl(rt.db, since)}
+
+    @app.post("/cascade/v1/recalls/run", dependencies=[Depends(auth)])
+    def run_recalls(limit: int = 50) -> dict:
+        return {"recalls": rt.pipeline.run_recalls(limit)}
 
     @app.get("/cascade/v1/health")
     def health() -> dict:

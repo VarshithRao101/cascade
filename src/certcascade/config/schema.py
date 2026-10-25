@@ -28,6 +28,9 @@ class SettingsConfig(_Strict):
     log_content: bool = True  # store prompts/answers locally (docs/22 §4)
     artifacts_dir: str = "runs/artifacts"  # estimator.joblib, policy.json (P2)
     workspace_ttl_s: int = Field(86400, ge=0)  # S8 answer reuse window (P5)
+    # D-120: benchmark datasets of this world (label matrix, recertification replay, votes).
+    datasets: list[str] = Field(default_factory=lambda: [
+        "gsm8k", "math500", "mmlu_pro", "humanevalplus", "mbppplus"])
 
 
 # ---------- models.yaml ----------

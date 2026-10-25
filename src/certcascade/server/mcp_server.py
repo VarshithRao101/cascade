@@ -39,7 +39,8 @@ def build_server(rt) -> Any:
     @srv.tool(description="Answer a question through CASCADE. Returns the answer, its "
                           "assurance and certificate, the tier used, cost and a trace id.")
     def cascade_ask(question: str, session_id: str | None = None, detailed: bool = False,
-                    epsilon: float | None = None, task_hint: str | None = None) -> dict:
+                    epsilon: float | None = None, task_hint: str | None = None,
+                    depends_on: list[str] | None = None) -> dict:
         if epsilon is not None and abs(epsilon - rt.cfg.policy.profiles["cascade"].epsilon) > 1e-12:
             raise ToolError(f"CASCADE is certified at eps "
                              f"{rt.cfg.policy.profiles['cascade'].epsilon}; per-request eps "
@@ -47,13 +48,26 @@ def build_server(rt) -> Any:
         req = TaskRequest(query_id=new_id("q"), session_id=session_id, source="mcp",
                           messages=[Message(role="user", content=question)],
                           overrides=Overrides(epsilon=epsilon, detailed=detailed,
-                                              task_hint=task_hint))  # type: ignore[arg-type]
+                                              task_hint=task_hint,  # type: ignore[arg-type]
+                                              depends_on=depends_on or []))
         r = rt.pipeline.handle(req)
         return {"answer": r.text, "assurance": r.assurance,
                 "certificate": r.certificate.model_dump(), "tier": r.tier,
                 "executor": r.executor_id, "escalations": r.escalations,
                 "cost_usd": r.cost_usd, "cost_terms": r.cost_terms,
-                "latency_ms": round(r.latency_ms, 1), "trace_id": r.trace_id}
+                "latency_ms": round(r.latency_ms, 1), "trace_id": r.trace_id,
+                "answer_certificate": r.answer_certificate}
+
+    @srv.tool(description="Check whether an earlier CASCADE answer is still valid: its "
+                          "answer certificate may have been revoked (model swap, drift, a "
+                          "revoked earlier answer it depended on) and corrected.")
+    def cascade_check_answer(cert_id: str) -> dict:
+        from certcascade.certificate import answer_cert
+
+        st = answer_cert.status(rt.db, cert_id)
+        if st is None:
+            raise ToolError(f"unknown answer certificate '{cert_id}'")
+        return st
 
     @srv.tool(description="Preview the route for a question without running any model: "
                           "difficulty estimate, planned executor and verifier, certificate "

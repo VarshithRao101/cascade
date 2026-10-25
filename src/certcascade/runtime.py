@@ -36,6 +36,9 @@ def build_runtime(config_dir: str | Path | None = None, db_path: str | None = No
                   runs_dir: str | None = None) -> Runtime:
     load_dotenv(".env")  # gitignored; real environment variables take precedence
     cfg = load_config(config_dir)
+    from certcascade.evalkit.matrix import set_active_datasets
+
+    set_active_datasets(cfg.settings.datasets)
     db = Database(db_path or cfg.settings.db_path)
     ledger = Ledger(db, runs_dir or cfg.settings.runs_dir)
     default = cfg.policy.profiles["cascade"]

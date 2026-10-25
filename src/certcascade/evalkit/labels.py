@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 from certcascade.core.errors import ExecutorError, QuotaExhaustedError
 from certcascade.core.ids import now_iso
 from certcascade.core.types import CostRow, ExecTask
-from certcascade.evalkit.datasets import Item
+from certcascade.evalkit.datasets import HARD, Item
 from certcascade.evalkit.estimate import Estimate, PlanItem, check_approval, estimate
 from certcascade.evalkit.grading import grade, reference_response
 from certcascade.evalkit.mock_difficulty import latent_difficulty
@@ -27,6 +27,7 @@ from certcascade.pipeline.execution import execute_with_guard
 from certcascade.runtime import Runtime
 
 MAX_CONSECUTIVE_FAILURES = 25
+LABEL_MAX_TOKENS_HARD = 8192  # D-120: olympiad/contest answers need room to reason
 
 
 @dataclass
@@ -48,9 +49,12 @@ def plan_for(rt: Runtime, items: list[tuple[str, Item]], executor_ids: list[str]
     groups: dict[tuple[str, str], list[Item]] = {}
     for _, it in items:
         for ex in executor_ids:
-            groups.setdefault((ex, it.grading), []).append(it)
-    task_of = {"numeric": "math", "math_expr": "math", "mc": "mc", "code_tests": "code"}
-    plan = [PlanItem(ex, task_of[g], len(its), sum(len(i.question) for i in its) / len(its))
+            groups.setdefault((ex, it.grading + ("|hard" if it.dataset in HARD else "")),
+                              []).append(it)
+    task_of = {"numeric": "math", "math_expr": "math", "mc": "mc", "code_tests": "code",
+               "code_io": "code"}
+    plan = [PlanItem(ex, task_of[g.split("|")[0]] + ("_hard" if g.endswith("|hard") else ""),
+                     len(its), sum(len(i.question) for i in its) / len(its))
             for (ex, g), its in sorted(groups.items())]
     return estimate(rt.cfg, plan)
 
@@ -137,7 +141,7 @@ def collect_labels(rt: Runtime, items: list[tuple[str, Item]], executor_ids: lis
         # Mock-only hints (gold + SYNTHETIC difficulty); real executors ignore meta.
         meta = {"answer": reference_response(it), "difficulty": latent_difficulty(it)}
         task = ExecTask(query_id=f"{it.id}|{ex_id}", messages=build_messages(it), meta=meta,
-                        max_tokens=2048)
+                        max_tokens=LABEL_MAX_TOKENS_HARD if it.dataset in HARD else 2048)
         try:
             res, rounds = execute_with_guard(ex, task)
         except QuotaExhaustedError as e:

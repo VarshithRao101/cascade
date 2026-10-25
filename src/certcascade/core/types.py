@@ -30,6 +30,7 @@ class Overrides(BaseModel):
     epsilon: float | None = None
     detailed: bool = False
     task_hint: TaskType | None = None
+    depends_on: list[str] = Field(default_factory=list)  # D-106: parent answer certificates
 
 
 class TaskRequest(BaseModel):
@@ -194,3 +195,4 @@ class CascadeResponse(BaseModel):
     tokens_out: int
     latency_ms: float
     trace_id: str
+    answer_certificate: dict | None = None  # D-106: signed, revocable answer certificate

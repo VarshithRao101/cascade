@@ -107,3 +107,27 @@ def test_fingerprint_store_history():
     st.record("m", "probe:b", "probe")
     st.record("m", "meta:c", "meta")
     assert st.latest("m") == "meta:c" and st.latest("m", "probe") == "probe:b"
+
+
+def test_executor_change_revokes_cells_whose_verifier_calls_it():
+    """D-113 (real swap D-112): t1b's cell is checked by agree-t1a, so a t1a change revokes it;
+    a placeholder tiebreak dep is adopted, not treated as a change."""
+    from certcascade.config.schema import VerifierConfig
+
+    db = Database(":memory:")
+    reg = SqliteCellRegistry(db, 0.05, 0.1)
+    for e, v in (("t1a", "agree-t1b"), ("t1b", "agree-t1a"), ("t3a", "none")):
+        deps = {e: f"meta:old-{e}", "tiebreak": "local"}
+        if v != "none":
+            deps[f"verifier:{v}"] = "cfg"
+        reg.upsert(CellState(key=CellKey(task_type="t", executor_id=e, verifier_id=v, band="0"),
+                             state="CERTIFIED", epsilon=0.05, delta=0.1, deps=deps, epoch=1))
+    vs = [VerifierConfig(id="agree-t1a", kind="agreement", executor="t1a"),
+          VerifierConfig(id="agree-t1b", kind="agreement", executor="t1b")]
+    cur = {"t1a": "meta:NEW", "t1b": "meta:old-t1b", "t3a": "meta:old-t3a",
+           "verifier:agree-t1a": "cfg", "verifier:agree-t1b": "cfg", "tiebreak": "abc123"}
+    rep = check_changes(reg, cur, vs)
+    states = {s.key.executor_id: s.state for s in reg.list_cells()}
+    assert states == {"t1a": "REVOKED", "t1b": "REVOKED", "t3a": "CERTIFIED"}
+    assert set(rep.changed) == {"t1a"}
+    assert all(s.deps["tiebreak"] == "abc123" for s in reg.list_cells() if s.state != "REVOKED")

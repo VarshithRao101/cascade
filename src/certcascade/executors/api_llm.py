@@ -142,6 +142,7 @@ def _today() -> str:
 
 QUOTA_COOLDOWN_S = 1800  # a "limit reached" 429 rests the key, it does not end its day
 STUCK_COOLDOWN_S = 900
+_RETRY_AFTER = re.compile(r"retry after (\d+(?:\.\d+)?)\s*s", re.I)
 
 
 def retired_keys() -> dict[str, dict]:
@@ -468,8 +469,12 @@ class LiteLLMExecutor:
                         is_throttle(name, msg, status):
                     slot.sem.throttled()  # fewer parallel calls on this key from now on
                     if slot.sem.stuck >= STUCK_THROTTLES:
-                        retire_key(env, f"kept refusing at 1 parallel call: {msg[:160]}",
-                                   STUCK_COOLDOWN_S)
+                        # a provider retry hint ("Retry after 14s", per-minute IP limits)
+                        # rests the key ~1 min, not 15 (measured xKiro 2026-10-19)
+                        hint = _RETRY_AFTER.search(msg)
+                        rest = (min(STUCK_COOLDOWN_S, max(60.0, 2 * float(hint.group(1))))
+                                if hint else STUCK_COOLDOWN_S)
+                        retire_key(env, f"kept refusing at 1 parallel call: {msg[:160]}", rest)
                         if active_key_env(self.provider) is not None or \
                                 _key_may_return(self.provider):
                             continue

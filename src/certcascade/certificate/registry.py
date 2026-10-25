@@ -9,10 +9,12 @@ from __future__ import annotations
 
 import json
 
+from certcascade.certificate import answer_cert
 from certcascade.core.ids import now_iso
 from certcascade.core.types import CellKey, CellState
 from certcascade.storage.db import Database
 
+ANSWER_CERTS = True  # D-106 ablation flag: answer certificates follow cell revocation
 
 class SqliteCellRegistry:
     def __init__(self, db: Database, default_epsilon: float, default_delta: float) -> None:
@@ -64,6 +66,7 @@ class SqliteCellRegistry:
         fingerprint of the same method ("meta:" vs "probe:"). Records one change event.
         Returns the revoked cell ids."""
         revoked: list[str] = []
+        epochs: list[tuple[str, int]] = []
         old_fp = None
         new_method = new_fingerprint.split(":")[0] if ":" in new_fingerprint else None
         for s in self.list_cells():
@@ -78,11 +81,16 @@ class SqliteCellRegistry:
                 "WHERE cell_id=?", (now_iso(), reason, s.key.cell_id))
             self._history(s.key.cell_id, s.epoch, s.state, "REVOKED", reason)
             revoked.append(s.key.cell_id)
+            epochs.append((s.key.cell_id, s.epoch))
+        recalled: list[str] = []
+        if epochs and ANSWER_CERTS:  # D-106: answers issued in the uncertified window
+            since = answer_cert.window_start(self.db, component, old_fp)
+            recalled = answer_cert.revoke_cells(self.db, epochs, since, reason)
         self.db.execute(
             "INSERT INTO change_events (ts, kind, component, old_fp, new_fp, detail, "
             "cells_revoked) VALUES (?,?,?,?,?,?,?)",
             (now_iso(), kind, component, old_fp, new_fingerprint,
-             json.dumps({"reason": reason}), len(revoked)))
+             json.dumps({"reason": reason, "answers_revoked": len(recalled)}), len(revoked)))
         return revoked
 
     def adopt_dep(self, base: str, key: str, value: str) -> int:
@@ -91,6 +99,21 @@ class SqliteCellRegistry:
         n = 0
         for s in self.list_cells():
             if s.state == "REVOKED" or base not in s.deps or key in s.deps:
+                continue
+            deps = dict(s.deps)
+            deps[key] = value
+            self.db.execute("UPDATE cert_cells SET deps=? WHERE cell_id=?",
+                            (json.dumps(deps, sort_keys=True), s.key.cell_id))
+            n += 1
+        return n
+
+    def adopt_placeholder(self, key: str, placeholder: str, value: str) -> int:
+        """Replace a placeholder dependency (recorded when the component's fingerprint was not
+        available at calibration, e.g. tiebreak="local") with its first observed value.
+        Adoption is not a change (D-113). Returns the count."""
+        n = 0
+        for s in self.list_cells():
+            if s.state == "REVOKED" or s.deps.get(key) != placeholder:
                 continue
             deps = dict(s.deps)
             deps[key] = value
@@ -108,6 +131,8 @@ class SqliteCellRegistry:
         self.db.execute("UPDATE cert_cells SET state='REVOKED', revoked_at=?, revoke_reason=? "
                         "WHERE cell_id=?", (now_iso(), reason, cell_id))
         self._history(cell_id, s.epoch, s.state, "REVOKED", reason)
+        if ANSWER_CERTS:  # no component: the whole current epoch is the uncertified window
+            answer_cert.revoke_cells(self.db, [(cell_id, s.epoch)], None, reason)
         self.db.execute(
             "INSERT INTO change_events (ts, kind, component, old_fp, new_fp, detail, "
             "cells_revoked) VALUES (?,?,?,?,?,?,?)",

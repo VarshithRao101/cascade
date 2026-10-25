@@ -17,7 +17,7 @@ from datetime import UTC, datetime
 
 from certcascade.core.types import ExecTask
 from certcascade.evalkit.datasets import load_split
-from certcascade.evalkit.matrix import TASK_OF_DATASET
+from certcascade.evalkit.matrix import TASK_OF_DATASET, active_datasets
 from certcascade.evalkit.prompts import TEMPLATE_HASH
 from certcascade.runtime import Runtime
 from certcascade.verifiers.answers import answers_agree
@@ -70,7 +70,7 @@ def collect_tiebreak_labels(rt: Runtime, splits: list[str], collect: bool = True
             "SELECT item_id, text FROM tb WHERE model=?", (model,))}
     tb = build_tiebreaker(cfg) if collect else None
     for split in splits:
-        for ds, task_type in sorted(TASK_OF_DATASET.items()):
+        for ds, task_type in ((d, TASK_OF_DATASET[d]) for d in active_datasets()):
             for item in load_split(ds, split):
                 ta, tb_ = texts.get((item.id, a)), texts.get((item.id, b))
                 if ta is None or tb_ is None:

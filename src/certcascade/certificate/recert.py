@@ -189,7 +189,7 @@ def recertify(rt, executor_id: str, workers: int = 4) -> RecertReport:
     from certcascade.evalkit.calibrate_run import to_points
     from certcascade.evalkit.datasets import load_split
     from certcascade.evalkit.matrix import (
-        TASK_OF_DATASET,
+        active_datasets,
         executor_order,
         load_matrix,
         load_verifier_matrix,
@@ -204,7 +204,7 @@ def recertify(rt, executor_id: str, workers: int = 4) -> RecertReport:
                      (executor_id,))
     run_id = rt.pipeline.start_run(setup="RECERT", meta={"executor": executor_id,
                                                          "change_event": ev[0][0] if ev else None})
-    items = [("calibration", it) for name in sorted(TASK_OF_DATASET)
+    items = [("calibration", it) for name in active_datasets()
              for it in load_split(name, "calibration")]
     rep = replay_executor(rt, executor_id, items, run_id,
                           carry_over=rt.pipeline.flags.on("n5.carry_over"), workers=workers)

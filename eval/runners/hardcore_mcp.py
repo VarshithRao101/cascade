@@ -35,7 +35,7 @@ async def main(config_dir: str) -> int:
     async with Client(StdioServerParameters(command=exe, args=["mcp", "--config-dir",
                                                                 config_dir])) as c:
         tools = sorted(t.name for t in (await c.list_tools()).tools)
-        check("5 tools listed", len(tools) == 5, ", ".join(tools))
+        check("6 tools listed", len(tools) == 6, ", ".join(tools))
         bad = [
             ("cascade_ask", {}, "missing question"),
             ("cascade_ask", {"question": 12345}, "question is a number"),

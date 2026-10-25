@@ -122,3 +122,59 @@ Silent swaps replayed from the label matrix (old executor silently serves the ne
 - Latency not measured cleanly (every run shared throttled keys).
 - MôtAPI banned the free accounts used for labelling (D-081, D-092). Final: 270 t2a labels missing (D-096); the
   certificate uses complete items only.
+
+## Ablation summary (2026-10-16): every component, off -> on, measured
+
+| Component (flag) | Off -> On | Measured effect | Data | Verdict |
+|---|---|---|---|---|
+| N1 verify-and-escalate with tier-conditional pairing | routing only (D-lite) -> N1 | $2.26 -> $0.98/1k at 89.9% -> 91.0%; re-split exceedances 1 -> 0 | real, validation n=366 | keep |
+| N1 tier-conditional vs pooled blind spot | pooled -> per tier | 15/20 raw (1 significant) -> 0/20 exceedances | real, 20 re-splits | keep (novelty weakened by 2609.01345 / 2607.13918) |
+| D-085 ladder pruning | full -> pruned ladders | $1.58 -> $1.37/1k | real | keep |
+| D-086/087 skip doomed checks + code tests v2 | on top of D-085 | $1.37 -> $1.30/1k | real | keep |
+| D-089 local tie-break voter | off -> certified per family | $1.30 -> $0.99/1k; silent failures 3.3% -> 6.0% | real | keep (narrow claim) |
+| N5 data canaries (D-083) | fixed probes -> data canaries | swaps detected 0/4 -> 4/4 | real recorded answers | keep |
+| N5 carry-over recertification | full relabel -> changed only | 73-78% fewer labels | real swaps | keep (cite DISCERN) |
+| N5 fail-safe map | static -> fail-safe | mixed: one swap 3.3% -> 4.1% excess (both < eps) | real swaps | keep, report |
+| D-101 traffic-mix drift monitor | off -> on | harsh drift: 6.8 -> 0.2 windows over eps (5 seeds), 0 labels, 0 false alarms in 4/5 seeds | mock stream | keep |
+| D-102 N6 transfer + headroom H | H=0 -> H=0.01 | $0.98 -> $1.19/1k, 91.0% -> 91.5%, silent failures 6.3% -> 5.2%; mock H=0.02 absorbs E2/E3/E6 with 0 labels | real + mock | keep (profile option) |
+| D-106 answer certificates + recall + DAG | off -> on | swap-caused wrong answers caught and corrected 100% (t1a/t1b: 3/3, 0 left); 79 instead of 200 recalls for t2a swaps (60% fewer); $0.35-0.75 per event | real swaps, 3,000-query stream | keep |
+| D-100 injection pre-filter + security note | off -> on | live injected MCQ: wrong "A" -> correct "B"; 0/3,005 benchmark false flags | live + real | keep |
+| D-103 N7 value-weighted delta | equal -> weighted | $0.975 -> $0.993/1k, 0 -> 1 exceedance | real | CUT |
+| D-104 N8 recertification scheduler | fixed -> priority order | cost 1.32x -> 1.31x, labels equal | mock | CUT |
+| N2 session hysteresis, N4 certified brevity | - | not measured on real models | - | unproven |
+
+## Frozen test split (2026-10-20, D-114)
+Main world (MotAPI ladder), code + math families, eps 0.05, delta 0.1, policy frozen before the test was opened.
+| Method | n | accuracy | excess vs strong | $/1k q |
+|---|---|---|---|---|
+| Strong-only (A) | 220 | 94.5% | 0.0% | 8.68 |
+| D-lite | 220 | 90.0% | 4.5% | 5.69 |
+| N1 (certified) | 220 | 94.1% | 1.4% | 2.16 |
+naive and global-beta: N/A (their ladders use t2a, which has no test labels). Caveat: the 220 items are those t1a answered before the real model swap of D-112 (not a random subset of 473). Report file: runs/n1_test_report.md.
+
+## Real provider model swap (2026-10-20, D-112..D-115)
+MotAPI silently served deepseek-v4.1-flash for t1a's configured deepseek-v4-flash. The live detector (served identity, D-113) revoked 7 of 10 cells (3 t1a; 3 t1b and 1 t2a via verifiers that call t1a); 3 t3a fail-safe cells kept.
+| Serving (validation, n=366) | excess vs strong | $/1k q |
+|---|---|---|
+| before swap | 2.46% | 0.98 |
+| static certificate after swap | 0.55% | 1.35 |
+| N5 fail-safe | 0.00% | 4.65 |
+| N5 + carry-over recert (all 3 families re-certified) | 0.82% | 1.33 |
+Recertification labels: 157 (changed answers) vs 924 (full) = 83% fewer. N6 transfer: no family kept (negative). The swap was a mild upgrade (t1a 89.8% -> 91.6% on calibration), so the static certificate stayed valid here; N5's fail-safe cost 4.7x until recertification.
+Frozen test (code+math; after the swap all 473 items, before it the 220 t1a answered first; report runs/swap_study/real_swap_test.md):
+| Serving (test) | n | excess vs strong | $/1k q |
+|---|---|---|---|
+| before swap | 220 | 1.36% | 2.16 |
+| static certificate after swap | 473 | 1.06% | 2.57 |
+| N5 fail-safe | 473 | 0.00% | 12.16 |
+| N5 + carry-over recert | 473 | 1.06% | 2.39 |
+"before swap" reproduces the frozen-test N1 row (D-114), a consistency check.
+
+## Second provider (x2, xKiro ladder) and its frozen test (2026-10-20, D-116)
+| Split | Method | n | accuracy | excess vs strong | $/1k q |
+|---|---|---|---|---|---|
+| validation | strong-only | 373 | 90.1% | 0.0% | 1.27 |
+| validation | N1 | 373 | 89.8% | 1.6% | 0.51 |
+| test | strong-only | 753 | 90.4% | 0.0% | 1.44 |
+| test | N1 | 753 | 90.6% | 1.5% | 0.56 |
+Validity, 20 re-splits: N1 1 raw / 0 significant; global-beta 15 / 0; D-lite 5 / 0. Negative: one-tier-up fail-safe did not fix the t1b<-t1a replayed swap (6.4%); recertification did (1.1%). Reports: runs/x2/n1_report.md, n1_test_report.md, n5_real_report.md, pareto_report.md.

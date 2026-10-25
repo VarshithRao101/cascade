@@ -26,7 +26,7 @@ from certcascade.core.types import CostRow, ExecResult, ExecTask, VerifierResult
 from certcascade.evalkit.datasets import Item, load_split
 from certcascade.evalkit.estimate import Estimate, PlanItem, check_approval, estimate
 from certcascade.evalkit.grading import reference_response
-from certcascade.evalkit.matrix import TASK_OF_DATASET
+from certcascade.evalkit.matrix import active_datasets
 from certcascade.evalkit.mock_difficulty import latent_difficulty
 from certcascade.evalkit.prompts import TEMPLATE_HASH, build_messages
 from certcascade.runtime import Runtime
@@ -71,7 +71,7 @@ def load_labeled(rt: Runtime, splits: list[str], datasets: list[str] | None = No
         by_item.setdefault(r[0], []).append(r)
     if items is None:
         items = [(split, it) for split in splits
-                 for name in datasets or sorted(TASK_OF_DATASET)
+                 for name in datasets or active_datasets()
                  for it in load_split(name, split, data_dir)]
     return [_Label(split, it, r[1], r[2] or "", int(r[3]), float(r[4]), int(r[5]), int(r[6]))
             for split, it in items if split in splits for r in by_item.get(it.id, [])]
@@ -97,9 +97,9 @@ def plan_judges(rt: Runtime, jobs: list[tuple[_Label, str]]) -> Estimate:
 def collect_verifier_labels(rt: Runtime, splits: list[str], verifier_ids: list[str] | None = None,
                             approve: str | None = None, workers: int = 4,
                             dry_run: bool = False, datasets: list[str] | None = None,
-                            items: list[tuple[str, Item]] | None = None
-                            ) -> tuple[Estimate, VLabelSummary]:
-    if "test" in splits:
+                            items: list[tuple[str, Item]] | None = None,
+                            allow_test: bool = False) -> tuple[Estimate, VLabelSummary]:
+    if "test" in splits and not allow_test:  # D-110: fixed verifiers, final evaluation only
         raise ValueError("refusing to verifier-label the frozen test split")
     vcfg = {v.id: v for v in rt.cfg.verifiers.verifiers}
     vids = verifier_ids or list(vcfg)

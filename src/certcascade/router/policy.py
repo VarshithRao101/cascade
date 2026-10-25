@@ -29,6 +29,7 @@ class TaskPolicy:
     n: int = 0
     k: int = 0
     p_value: float = 1.0
+    headroom: int = 0  # D-102: reserved slack r used at certification (N6)
     pooled_into: str | None = None
     note: str = ""
     # N1 (P4): verify-and-escalate. With verify on, executor e's answer is checked by

@@ -12,6 +12,7 @@ from __future__ import annotations
 import json
 import time
 
+from certcascade.certificate import answer_cert
 from certcascade.certificate.monitor import Monitor
 from certcascade.certificate.registry import SqliteCellRegistry
 from certcascade.concise.length_policy import MAX_TOKENS
@@ -49,6 +50,7 @@ from certcascade.router.session import (
 )
 from certcascade.storage.db import Database
 
+ANSWER_CERTS_ON = True  # D-106 ablation flag (also policy flag n5.answer_certs)
 
 class Pipeline:
     def __init__(
@@ -132,7 +134,8 @@ class Pipeline:
         in_hash = request_hash(req.profile, req.messages, req.overrides.detailed)
         policy_version = d[1].version if setup == "D" else f"setup-{setup}"
         # Evaluation requests always run fresh: they measure the pipeline, not the cache.
-        if self.flags.on("ws.reuse") and pf.action == "pass" and req.source != "eval":
+        if (self.flags.on("ws.reuse") and pf.action == "pass" and req.source != "eval"
+                and "recall_of" not in req.meta):  # a recall must recompute (D-106)
             fps = {eid: ex.fingerprint() for eid, ex in self.executors.items()}
             hit = self.workspace.lookup(in_hash, policy_version, fps)
             if hit is not None:
@@ -204,7 +207,11 @@ class Pipeline:
                 entry_idx = idx
                 ex_id, band = tp.executors[idx], tp.band(idx)
                 why = f"policy {policy.version} cuts={tp.cuts}" + (" +margin" if bumped else "")
-            if pf.action == "strongest" and tp is not None:
+            if "recall_of" in req.meta and tp is not None:  # D-106: corrections use the
+                last = len(tp.executors) - 1               # strongest executor
+                ex_id, band, entry_idx, bumped = tp.executors[last], tp.band(last), None, False
+                why = "recall: re-answer with the strongest executor"
+            elif pf.action == "strongest" and tp is not None:
                 last = len(tp.executors) - 1
                 ex_id, band, entry_idx, bumped = tp.executors[last], tp.band(last), None, False
                 why = f"prefilter {pf.rule}: strongest executor (severity floor / OOD)"
@@ -478,8 +485,45 @@ class Pipeline:
             cost_terms=cost_terms, tokens_in=sum(r.tokens_in for r in rows),
             tokens_out=sum(r.tokens_out for r in rows), latency_ms=latency, trace_id=q,
         )
+        if ANSWER_CERTS_ON and self.flags.on("n5.answer_certs") and req.source != "eval":
+            resp.answer_certificate = answer_cert.issue(
+                self.db, self.signer, query_id=q, query_text=req.last_user_text,
+                answer=result.text, cell_id=key.cell_id, epoch=cell.epoch,
+                assurance=assurance, eps=cell.epsilon, delta=cell.delta, deps=dict(cell.deps),
+                parents=list(req.overrides.depends_on),
+                store_text=self.cfg.settings.log_content)
         tr.event(q, "done", "S11", assurance=assurance, latency_ms=latency)
         return resp
+
+    def run_recalls(self, limit: int = 50, profile: str = "cascade") -> list[dict]:
+        """D-106 #1: re-answer revoked answers (still-stored queries) through the CURRENT
+        policy (revoked cells fail safe), link each to its correction and return the list
+        for the recall feed."""
+        from certcascade.core.ids import new_id
+        from certcascade.core.types import Message, TaskRequest
+
+        out = []
+        for cert_id, text in answer_cert.pending_recalls(self.db, limit):
+            r = self.handle(TaskRequest(query_id=new_id("q"), profile=profile, source="cli",
+                                        meta={"recall_of": cert_id},
+                                        messages=[Message(role="user", content=text)]))
+            new = (r.answer_certificate or {}).get("cert_id")
+            if new:
+                answer_cert.mark_corrected(self.db, cert_id, new)
+            out.append({"recalled": cert_id, "correction": new, "assurance": r.assurance,
+                        "answer": r.text})
+        return out
+
+    @property
+    def signer(self):
+        """D-106: Ed25519 key next to this deployment's database (gitignored runs/)."""
+        if getattr(self, "_signer", None) is None:
+            from pathlib import Path
+
+            path = (None if self.db.path == ":memory:"
+                    else Path(self.db.path).with_suffix(".answer_key.pem"))
+            self._signer = answer_cert.Signer(path)
+        return self._signer
 
     def _monitor(self, rid, req, key, cell, task, result, delivered: str, escalations: int,
                  strongest: str) -> list[CostRow]:
@@ -724,8 +768,10 @@ class Pipeline:
             policy = CalibratedPolicy.load(art / "policy.json")
             from certcascade.certificate.traffic_mix import TrafficMixMonitor
 
-            self._mix = TrafficMixMonitor(policy.meta.get("mix_ref") or {},  # D-101
-                                          art / "traffic_mix_state.json")
+            # state belongs to this deployment's database, not to the shared artifacts
+            state = (None if self.db.path == ":memory:"
+                     else Path(self.db.path).with_suffix(".traffic_mix.json"))
+            self._mix = TrafficMixMonitor(policy.meta.get("mix_ref") or {}, state)  # D-101
             used = {e for tp in policy.tasks.values() for e in tp.executors}
             if not used <= set(self.executors):
                 # Artifacts of another world (e.g. mock models under a real config): never

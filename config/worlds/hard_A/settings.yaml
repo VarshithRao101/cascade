@@ -1,0 +1,10 @@
+# HARD-suite world (D-120, 2026-10-25): own DB and artifacts; models as in config. No secrets here.
+host: 127.0.0.1
+port: 8787
+db_path: runs/hard_A/cascade.db
+runs_dir: runs/hard_A
+artifacts_dir: runs/hard_A/artifacts
+ui_enabled: true
+mcp_enabled: false
+log_content: true
+datasets: [omnimath, olympiadbench, supergpqa, codecontests]

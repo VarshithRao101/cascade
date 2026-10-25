@@ -92,6 +92,16 @@ class VisibleTestsVerifier:
 
     def verify(self, task: ExecTask, result: ExecResult) -> VerifierResult:
         t0 = time.perf_counter()
+        from certcascade.evalkit import io_harness
+
+        cases = io_harness.examples(question_of(task))
+        if cases:  # contest problem (D-120): run the program on the visible examples
+            ok, outs = io_harness.run_cases(extract_code(result.text), cases, self.timeout_s,
+                                            run_python)
+            return VerifierResult(verifier_id=self.id, passed=ok,
+                                  latency_ms=(time.perf_counter() - t0) * 1000,
+                                  evidence={"checks": len(cases), "io": True,
+                                            "finished": outs is not None})
         program, n = build_program(question_of(task), result.text)
         if program is None:
             return VerifierResult(verifier_id=self.id, passed=False, applicable=False,

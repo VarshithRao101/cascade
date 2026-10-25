@@ -112,6 +112,9 @@ def labels(
     config_dir: str | None = None,
     detached: bool = typer.Option(False, "--detached",
                                   help="unattended: log and ignore Ctrl+C (stop by killing it)"),
+    final_test: bool = typer.Option(False, "--final-test",
+                                    help="allow the FROZEN test split (final evaluation only; "
+                                         "owner-approved, D-108)"),
 ) -> None:
     """Collect graded answers of every executor (the label matrix). Paid plans need --approve."""
     from certcascade.evalkit.datasets import load_split
@@ -139,7 +142,8 @@ def labels(
         if dry_run:
             return
         try:
-            s = collect_labels(rt, items, ex_ids, approve=approve, workers=workers)
+            s = collect_labels(rt, items, ex_ids, approve=approve, workers=workers,
+                               allow_test=final_test)
         except ApprovalRequired as e:
             typer.echo(str(e).splitlines()[0], err=True)
             raise typer.Exit(2) from None
@@ -169,12 +173,12 @@ def labels_regrade(apply: bool = typer.Option(True, "--apply/--dry-run"),
 
     from certcascade.evalkit.datasets import load_items
     from certcascade.evalkit.grading import grade
-    from certcascade.evalkit.matrix import TASK_OF_DATASET
+    from certcascade.evalkit.matrix import active_datasets
     from certcascade.runtime import build_runtime
 
     rt = build_runtime(config_dir)
     try:
-        items = {it.id: it for name in TASK_OF_DATASET for it in load_items(name)}
+        items = {it.id: it for name in active_datasets() for it in load_items(name)}
         rows = rt.db.query("SELECT item_id, executor_id, prompt_hash, sample, text, correct "
                            "FROM labels WHERE text IS NOT NULL AND text != ''")
         changed: Counter = Counter()
@@ -246,6 +250,9 @@ def verify_labels(
     approve: str | None = typer.Option(None, help="approval code printed by the dry run"),
     dry_run: bool = typer.Option(False, "--dry-run", help="only print the cost estimate"),
     config_dir: str | None = None,
+    final_test: bool = typer.Option(False, "--final-test",
+                                    help="allow the FROZEN test split (fixed verifiers, final "
+                                         "evaluation only; D-110)"),
 ) -> None:
     """Run every verifier on every labeled answer (N1). Judge calls are paid: --approve."""
     from certcascade.evalkit.estimate import ApprovalRequired
@@ -257,12 +264,14 @@ def verify_labels(
         vids = None if verifiers == "all" else [v.strip() for v in verifiers.split(",")]
         ds = None if datasets == "all" else [d.strip() for d in datasets.split(",")]
         sp = [x.strip() for x in splits.split(",")]
-        est, _ = collect_verifier_labels(rt, sp, vids, dry_run=True, datasets=ds)
+        est, _ = collect_verifier_labels(rt, sp, vids, dry_run=True, datasets=ds,
+                                         allow_test=final_test)
         typer.echo(est.table() if est.items else "no paid verifier calls in this plan")
         if dry_run:
             return
         try:
-            _, s = collect_verifier_labels(rt, sp, vids, approve, workers, datasets=ds)
+            _, s = collect_verifier_labels(rt, sp, vids, approve, workers, datasets=ds,
+                                           allow_test=final_test)
         except ApprovalRequired as e:
             typer.echo(str(e).splitlines()[0], err=True)
             raise typer.Exit(2) from None
@@ -397,7 +406,10 @@ def evaluate_d(resplits: int = 20, config_dir: str | None = None) -> None:
 
 
 @app.command(name="evaluate-n1")
-def evaluate_n1_cmd(resplits: int = 20, config_dir: str | None = None) -> None:
+def evaluate_n1_cmd(resplits: int = 20, config_dir: str | None = None,
+                    final_test: bool = typer.Option(False, "--final-test",
+                                                    help="evaluate on the FROZEN test split "
+                                                         "(final, once; D-108)")) -> None:
     """X-N1: naive verifier cascade vs global-beta (composed) vs N1 (end to end)."""
     from pathlib import Path
 
@@ -413,10 +425,13 @@ def evaluate_n1_cmd(resplits: int = 20, config_dir: str | None = None) -> None:
         feat = Featurizer(art / "embeddings_cache.npz")
         est = DifficultyEstimator.load(art / "estimator.joblib", feat)
         pol = CalibratedPolicy.load(art / "policy.json")
-        rep = evaluate_n1(rt, est, pol, resplits)
+        split = "test" if final_test else "validation"
+        rep = evaluate_n1(rt, est, pol, 0 if final_test else resplits, eval_split=split)
+        rep.split = split
         feat.save()
         text = format_n1(rep)
-        out = Path(rt.cfg.settings.runs_dir) / "n1_report.md"
+        out = Path(rt.cfg.settings.runs_dir) / ("n1_test_report.md" if final_test
+                                                else "n1_report.md")
         out.write_text(text + "\n", encoding="utf-8")
         typer.echo(text)
         typer.echo(f"saved: {out}")
@@ -452,7 +467,9 @@ def tiebreak_labels_cmd(splits: str = "train,audit,calibration,validation",
 def n5_real_cmd(swaps: str = "t1a<-t1b,t2a<-t1b,t1b<-t1a,t2a<-t1a",
                 probes_db: str | None = typer.Option(
                     None, help="database holding real probe runs (default: this world's)"),
-                config_dir: str | None = None) -> None:
+                config_dir: str | None = None,
+                recall: bool = typer.Option(False, "--recall",
+                                            help="also run the D-106 recall experiment")) -> None:
     """N5 on REAL model outputs: silent swaps replayed from the label matrix (free)."""
     from pathlib import Path
 
@@ -502,6 +519,22 @@ def n5_real_cmd(swaps: str = "t1a<-t1b,t2a<-t1b,t1b<-t1a,t2a<-t1a",
             rows.append(run_swap(pol, pts["train"], pts["calibration"], pts["validation"], ex,
                                  texts, items, runs, old, new, extracted, canaries))
         text = format_swaps(rows, pol.meta["epsilon"])
+        if recall:  # D-106: answer certificates, retroactive recall, dependency DAG
+            from certcascade.evalkit.n5_real import recall_stream
+
+            text += ("\n\nRetroactive recall (D-106) on REAL answers: 3,000-query stream, swap "
+                     "at query 1,000, probes every 200 (first probe after the swap detects it), "
+                     "30% of queries depend on a recent answer\n\n| Swap | delivered in window "
+                     "| wrong in window | revoked (DAG children) | wrong caught | false recalls "
+                     "| wrong left after re-answer | naive revoke-all | recall $ |\n"
+                     "|---|---|---|---|---|---|---|---|---|")
+            for pair in swaps.split(","):
+                old, new = (x.strip() for x in pair.split("<-"))
+                r = recall_stream(pol, pts["validation"], old, new, ex[-1])
+                text += (f"\n| {old} <- {new} | {r.delivered_window} | {r.wrong_window} | "
+                         f"{r.revoked} ({r.children}) | {r.caught}/{r.wrong_window} | "
+                         f"{r.false_recall} | {r.wrong_after} | {r.naive_revoked} | "
+                         f"{r.recall_cost:.4f} |")
         out = Path(rt.cfg.settings.runs_dir) / "n5_real_report.md"
         out.write_text(text + "\n", encoding="utf-8")
         typer.echo(text)
@@ -684,7 +717,7 @@ def check_changes_cmd(
                 typer.echo(str(e).splitlines()[0], err=True)
                 raise typer.Exit(2) from None
         fps = component_fingerprints(rt.pipeline, probe, FingerprintStore(rt.db))
-        rep = check_changes(rt.pipeline.registry, fps)
+        rep = check_changes(rt.pipeline.registry, fps, rt.cfg.verifiers.verifiers)
     finally:
         rt.close()
     typer.echo(f"checked {len(rep.checked)} components ({'probe' if probe else 'metadata'})")

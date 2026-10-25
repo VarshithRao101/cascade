@@ -20,12 +20,13 @@ from certcascade.concise.style import SHARED_PREPROMPT
 from certcascade.core.ids import sha
 from certcascade.core.interfaces import Executor
 from certcascade.core.types import ExecTask, Message
+from certcascade.evalkit.prompts import _FORMAT_V1 as FORMAT_HASHED
 from certcascade.evalkit.prompts import FORMAT
 from certcascade.ledger.costs import Pricer
 from certcascade.verifiers.answers import answers_agree, question_of
 
 REASON = "Work through the problem step by step, briefly, then finish as instructed. "
-PROMPT_HASH = sha(json.dumps({"reason": REASON, "fmt": FORMAT}, sort_keys=True))
+PROMPT_HASH = sha(json.dumps({"reason": REASON, "fmt": FORMAT_HASHED}, sort_keys=True))
 GPU_WATTS = 45.0  # ESTIMATE: RTX 3050 Laptop GPU under LLM load (not measured)
 
 
