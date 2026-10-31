@@ -1,0 +1,128 @@
+# HARD-suite label run in the cloud (D-122): owner-approved plan 36ffe16f (2026-10-31),
+# provider B (xKiro), executors t1a,t1b,t3a, splits train/audit/calibration/validation.
+# State lives on the private branch `data-hard-b` (database, raw items, PROGRESS.md, STATE).
+# Each run works up to ~5.3 h, saves, and starts the next run until every label exists.
+# Nothing paid beyond the approved plan runs here; the frozen test split is never touched.
+name: hard-labels
+
+on:
+  schedule:
+    - cron: "23 * * * *"   # start/restart; while a run works, at most one waits (concurrency)
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/hard-labels.yml]
+
+concurrency:
+  group: hard-labels
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: write
+
+env:
+  APPROVAL: 36ffe16f
+  DATASETS: omnimath,olympiadbench,supergpqa,codecontests
+  WORKERS: 12
+  WORK_MINUTES: 320
+
+jobs:
+  labels:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      CASCADE_XKIRO_KEY: ${{ secrets.CASCADE_XKIRO_KEY }}
+      CASCADE_XKIRO_KEY_2: ${{ secrets.CASCADE_XKIRO_KEY_2 }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: data-hard-b
+          path: _data
+
+      - name: Check state and key
+        id: gate
+        run: |
+          state=$(cat _data/STATE 2>/dev/null || echo labels)
+          if [ "$state" != "labels" ]; then
+            { echo "Label run already finished (STATE=$state)."; echo; cat _data/PROGRESS.md; } >> "$GITHUB_STEP_SUMMARY"
+            gh workflow disable hard-labels.yml || true
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          elif [ -z "$CASCADE_XKIRO_KEY" ]; then
+            echo "Waiting: add the repository secret CASCADE_XKIRO_KEY (Settings > Secrets and variables > Actions)." >> "$GITHUB_STEP_SUMMARY"
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-python@v5
+        if: steps.gate.outputs.go == 'true'
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install and restore state
+        if: steps.gate.outputs.go == 'true'
+        run: |
+          pip install -e ".[api,eval]"
+          mkdir -p runs/hard_B data/raw
+          cp _data/cascade.db runs/hard_B/cascade.db
+          cp _data/raw/*.jsonl data/raw/
+
+      - name: Check the approved plan is unchanged
+        if: steps.gate.outputs.go == 'true'
+        run: |
+          cascade labels --config-dir config/worlds/hard_B --datasets $DATASETS \
+            --splits train,audit,calibration,validation --executors t1a,t1b,t3a --dry-run | tee plan.txt
+          if ! grep -q "Approval code for this exact plan: $APPROVAL" plan.txt; then
+            echo "STOPPED: the plan differs from the approved one ($APPROVAL). Needs a new owner approval." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+      - name: Collect labels
+        if: steps.gate.outputs.go == 'true'
+        run: |
+          echo "STARTED=$(date -u +%Y-%m-%dT%H:%M:%S+00:00)" >> "$GITHUB_ENV"
+          timeout --signal=TERM --kill-after=60 "${WORK_MINUTES}m" \
+            cascade labels --config-dir config/worlds/hard_B --datasets $DATASETS \
+              --splits train,audit,calibration,validation --executors t1a,t1b,t3a \
+              --approve $APPROVAL --workers $WORKERS 2>&1 | grep -v "LiteLLM" | tail -40 | tee run.txt || true
+
+      - name: Save progress to data-hard-b
+        if: always() && steps.gate.outputs.go == 'true'
+        run: |
+          python scripts/hard_progress.py --db runs/hard_B/cascade.db --started "$STARTED" \
+            --out _data/PROGRESS.md | tee report.txt
+          state=$(tail -1 report.txt | sed 's/STATE=//')
+          echo "$state" > _data/STATE
+          cp runs/hard_B/cascade.db _data/cascade.db
+          {
+            cat _data/PROGRESS.md
+            echo; echo "Last lines of this run:"; echo '```'; tail -12 run.txt 2>/dev/null; echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+          cd _data
+          git config user.name "cascade-cloud"
+          git config user.email "cascade-cloud@users.noreply.github.com"
+          git add -A
+          git commit -q -m "hard_B labels: $(sed -n 3p PROGRESS.md | tr -d '*')" || true
+          for i in 1 2 3; do git push -q origin HEAD:data-hard-b && break; sleep 10; done
+          echo "STATE=$state" >> "$GITHUB_ENV"
+
+      - name: Free follow-up checks (no paid calls)
+        if: env.STATE == 'done'
+        run: |
+          cascade labels-regrade --dry-run --config-dir config/worlds/hard_B | tee -a followup.txt
+          cascade verify-labels --dry-run --config-dir config/worlds/hard_B | tee -a followup.txt
+          { echo "## All labels done"; echo "Verifier dry run (paid parts need owner approval):"
+            echo '```'; cat followup.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          gh workflow disable hard-labels.yml || true
+
+      - name: Start the next run
+        if: steps.gate.outputs.go == 'true' && env.STATE == 'labels'
+        run: |
+          # Only chain right away after a full work period; a short run means the provider
+          # stopped us (quota, outage), so wait for the hourly schedule instead.
+          elapsed=$(( $(date +%s) - $(date -d "$STARTED" +%s) ))
+          if [ "$elapsed" -ge 3600 ]; then gh workflow run hard-labels.yml --ref main; fi

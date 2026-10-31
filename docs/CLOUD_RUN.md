@@ -1,5 +1,10 @@
 # Cloud run: hard-benchmark labels on provider B (2026-10-25)
 
+**Superseded 2026-10-31 by D-122:** the provider-B label run now runs in GitHub Actions
+(`.github/workflows/hard-labels.yml`), with state on the private branch `data-hard-b`
+(`PROGRESS.md` there, or the Actions run summary, shows progress). The steps below are kept
+for a manual Claude cloud session.
+
 The owner moved this work to a Claude Code cloud session so the laptop can be off. Keys are
 NOT in the repo: the owner sets them as environment variables in the cloud environment
 settings. Never print or commit them.

@@ -263,3 +263,10 @@ P2 starts on "next".
 - Paper v2 (11 pages): proof appendix (Theorems 1, 3, 4, 6; Propositions 2, 5) and re-implemented RACER-style + CRC baselines on both providers (D-119); fail-safe text corrected; D-121 reference dependency fix found by the proof. 391 tests pass.
 - Hard suite frozen (D-120): 3,242 gradable items. Pilot on provider B: t1a 14%, t1b 43%, t3a 46% correct (41 answers). Provider B's t2a is paid-only on the free plan; provider A keys out of quota.
 - Owner moved the session to a Claude Code cloud session (laptop off overnight). Runbook: docs/CLOUD_RUN.md; world configs copied to config/worlds/, paper sources to paper/src.
+
+## 2026-10-31 — hard-benchmark labels moved to GitHub Actions
+- Owner: set patent and paper aside, run the hard benchmarks. The 2026-10-25 cloud run never ran; only the pilot (192 labels) existed.
+- Owner approved plan 36ffe16f (7,785 calls, t1a/t1b/t3a; t2a paid-only, not included). Laptop run: 6 then 12 workers, 0 errors, ~10 labels/min at 12 workers; 12 of the first 92 new answers (t1a) cut off at the length limit.
+- Early accuracy (n ~ 30 per dataset, small): t1a 0-14%, t1b 35-74%, t3a 35-71%: the hard suite separates the cheap tier clearly; t1b is close to t3a.
+- Owner: laptop will be off; wants unattended runs and phone progress. Built D-122 (GitHub Actions + `data-hard-b` branch + scripts/hard_progress.py). Handoff at 365 / 7,785 labels. Waiting on the repo secret CASCADE_XKIRO_KEY (owner).
+- Worktree dev server: `.venv` linked to the main checkout's venv (junction, gitignored).
