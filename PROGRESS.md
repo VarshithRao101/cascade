@@ -1,8 +1,8 @@
-# HARD-suite labels (world hard_B) — 2026-10-31 22:05 UTC
+# HARD-suite labels (world hard_B) — 2026-10-31 22:24 UTC
 
 **6,971 / 7,785 labels (89.5%)**
 
-This run: 1929 new labels in 301 min (6.4/min); ETA at this rate: 2.1 h
+This run: 1929 new labels in 320 min (6.0/min); ETA at this rate: 2.3 h
 
 | executor | labels | omnimath | olympiadbench | supergpqa | codecontests | cut off (length) |
 |---|---|---|---|---|---|---|
