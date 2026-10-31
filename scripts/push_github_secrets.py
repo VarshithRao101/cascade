@@ -48,12 +48,9 @@ def call(method: str, url: str, token: str, body: dict | None = None) -> dict:
     return json.loads(raw) if raw else {}
 
 
-def is_private() -> bool:
-    try:
-        urllib.request.urlopen(API, timeout=15)  # anonymous: 200 means public
-    except urllib.error.HTTPError as e:
-        return e.code == 404
-    return False
+def is_private(token: str) -> bool:
+    # authenticated read of the repo's own flag (the anonymous check hits rate limits: 403)
+    return call("GET", API, token).get("private") is True
 
 
 def main() -> None:
@@ -70,15 +67,16 @@ def main() -> None:
         print(f"{n}: {'found' if n in found else 'not found (skipped)'}")
     if "CASCADE_XKIRO_KEY" not in found:
         raise SystemExit("CASCADE_XKIRO_KEY is missing locally; nothing sent")
-    if not is_private():
+    token = github_token()
+    if not is_private(token):
         raise SystemExit("repo is not private; refusing to send secrets (docs/17)")
+    print("repo is private: OK")
     if a.check:
         print("check only: nothing sent")
         return
 
     from nacl import encoding, public
 
-    token = github_token()
     pk = call("GET", f"{API}/actions/secrets/public-key", token)
     box = public.SealedBox(public.PublicKey(pk["key"].encode(), encoding.Base64Encoder()))
     for n, v in found.items():
