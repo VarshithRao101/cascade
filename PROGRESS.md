@@ -1,11 +1,11 @@
-# HARD-suite labels (world hard_B) — 2026-10-31 15:43 UTC
+# HARD-suite labels (world hard_B) — 2026-10-31 16:13 UTC
 
-**4,109 / 7,785 labels (52.8%)**
+**4,508 / 7,785 labels (57.9%)**
 
-This run: 3533 new labels in 240 min (14.7/min); ETA at this rate: 4.2 h
+This run: 3932 new labels in 270 min (14.5/min); ETA at this rate: 3.8 h
 
 | executor | labels | omnimath | olympiadbench | supergpqa | codecontests | cut off (length) |
 |---|---|---|---|---|---|---|
-| t1a | 1373 | 13% (n=407) | 42% (n=266) | 21% (n=481) | 21% (n=219) | 77 |
-| t1b | 1366 | 46% (n=401) | 86% (n=266) | 58% (n=480) | 79% (n=219) | 0 |
-| t3a | 1370 | 48% (n=404) | 83% (n=266) | 51% (n=481) | 68% (n=219) | 0 |
+| t1a | 1503 | 13% (n=414) | 42% (n=268) | 21% (n=600) | 21% (n=221) | 82 |
+| t1b | 1503 | 47% (n=413) | 86% (n=269) | 57% (n=599) | 79% (n=222) | 0 |
+| t3a | 1502 | 48% (n=412) | 83% (n=270) | 52% (n=599) | 69% (n=221) | 0 |
