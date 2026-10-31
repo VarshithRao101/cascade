@@ -84,30 +84,26 @@ jobs:
       - name: Collect labels
         if: steps.gate.outputs.go == 'true'
         run: |
-          echo "STARTED=$(date -u +%Y-%m-%dT%H:%M:%S+00:00)" >> "$GITHUB_ENV"
+          STARTED=$(date -u +%Y-%m-%dT%H:%M:%S+00:00)
+          echo "STARTED=$STARTED" >> "$GITHUB_ENV"
+          # live progress: save to data-hard-b every 30 min while labels are collected
+          ( while sleep 1800; do bash scripts/hard_save.sh "$STARTED"; done ) > /dev/null 2>&1 &
+          SAVER=$!
           timeout --signal=TERM --kill-after=60 "${WORK_MINUTES}m" \
             cascade labels --config-dir config/worlds/hard_B --datasets $DATASETS \
               --splits train,audit,calibration,validation --executors t1a,t1b,t3a \
               --approve $APPROVAL --workers $WORKERS 2>&1 | grep -v "LiteLLM" | tail -40 | tee run.txt || true
+          kill $SAVER 2>/dev/null; wait $SAVER 2>/dev/null || true
 
       - name: Save progress to data-hard-b
         if: always() && steps.gate.outputs.go == 'true'
         run: |
-          python scripts/hard_progress.py --db runs/hard_B/cascade.db --started "$STARTED" \
-            --out _data/PROGRESS.md | tee report.txt
-          state=$(tail -1 report.txt | sed 's/STATE=//')
-          echo "$state" > _data/STATE
-          cp runs/hard_B/cascade.db _data/cascade.db
+          bash scripts/hard_save.sh "${STARTED:-}"
+          state=$(cat _data/STATE)
           {
             cat _data/PROGRESS.md
             echo; echo "Last lines of this run:"; echo '```'; tail -12 run.txt 2>/dev/null; echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
-          cd _data
-          git config user.name "cascade-cloud"
-          git config user.email "cascade-cloud@users.noreply.github.com"
-          git add -A
-          git commit -q -m "hard_B labels: $(sed -n 3p PROGRESS.md | tr -d '*')" || true
-          for i in 1 2 3; do git push -q origin HEAD:data-hard-b && break; sleep 10; done
           echo "STATE=$state" >> "$GITHUB_ENV"
 
       - name: Free follow-up checks (no paid calls)
