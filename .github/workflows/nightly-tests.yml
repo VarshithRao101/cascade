@@ -1,0 +1,65 @@
+# Nightly FREE test chain in the cloud (D-123): lint, full pytest, real-data evaluation chain on
+# the frozen 2026-10-16 snapshot, mock-world N1/N2/N4/N5 simulations, hardcore API/sandbox/MCP
+# suites, smoke, doctor, wheel + fresh-venv install. No API keys, no paid calls.
+# Linux every night (02:00 IST) and on code pushes; Windows (the owner's platform) on Sundays.
+# Test data comes from the private branch `data-testworld` (runs/ and data/raw are gitignored).
+name: nightly-tests
+
+on:
+  schedule:
+    - cron: "30 20 * * *"   # Linux, nightly
+    - cron: "45 20 * * 0"   # Windows, Sunday night
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [src/**, tests/**, eval/**, pyproject.toml, scripts/cloud_test_chain.sh,
+            .github/workflows/nightly-tests.yml]
+
+concurrency:
+  group: nightly-tests-${{ github.event.schedule || github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  chain:
+    strategy:
+      fail-fast: false
+      matrix:
+        # Sunday cron -> Windows; manual run -> both; nightly cron and pushes -> Linux
+        os: ${{ fromJSON(github.event.schedule == '45 20 * * 0' && '["windows-latest"]' || github.event_name == 'workflow_dispatch' && '["ubuntu-latest","windows-latest"]' || '["ubuntu-latest"]') }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: bash
+    env:
+      PYTHONUTF8: "1"
+      HF_HUB_DISABLE_TELEMETRY: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: data-testworld
+          path: _tw
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: pip
+      - name: Install (CPU torch) and unpack the test world
+        run: |
+          python -m pip install -q --upgrade pip
+          python -m pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -q -e ".[dev]"
+          mkdir -p runs data/raw
+          cp -r _tw/runs/. runs/
+          cp _tw/data/raw/*.jsonl data/raw/
+      - name: Free test chain
+        run: bash scripts/cloud_test_chain.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: test-logs-${{ matrix.os }}
+          path: runs/cloud_tests/logs
+          retention-days: 14
