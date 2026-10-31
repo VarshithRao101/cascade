@@ -33,7 +33,8 @@ The details are in [docs/03_NOVELTY.md](docs/03_NOVELTY.md).
 - 2026-10-03: **Phase P7 COMPLETE** (248 tests): MCP server (`cascade mcp`), all UI screens, packaging 0.1.0 (fresh-venv install verified), doctor. P8 (Stage B, lab GPU) waits for "next" + GPU details.
 - 2026-10-07: **Real-label results final** (11,750 labels; D-085..D-096): all 3 families CERTIFIED; validation 91.0% at $0.98/1k vs strong-only 91.0% at $3.77 (74% cheaper); 0/20 re-split exceedances. Release candidate 0.2.0 (357 tests). Serving still setup A until the owner switches to D.
 - 2026-10-20: **Frozen test done on 2 providers** (75% and 61% cheaper, excess 1.4% and 1.5% <= 5%); **real provider model swap caught and recertified** (D-112..D-116); patent disclosure v3 final (D-117).
-- 2026-10-31: **Hard-benchmark labels (plan 36ffe16f) run in GitHub Actions** (D-122): workflow `hard-labels`, state + PROGRESS.md on private branch `data-hard-b`; needs repo secret `CASCADE_XKIRO_KEY`.
+- 2026-10-31: **Hard-benchmark labels (plan 36ffe16f) run in GitHub Actions** (D-122): workflow `hard-labels`, state + PROGRESS.md on private branch `data-hard-b`; needs repo secret `CASCADE_XKIRO_KEY` (set 2026-10-31 via `scripts/push_github_secrets.py`).
+- 2026-10-31: **Nightly free test chain in GitHub Actions** (D-123): workflow `nightly-tests` (22 steps), test data on private branch `data-testworld`.
 - Workflow (D-022): split each phase into parts, test each part, run an end-of-phase check, then **stop and wait for "next"**.
 - Every change auto-pushes to the private repo via `scripts/autosync.py` (start: `scripts/start-autosync.ps1`). It only pushes while the repo is private.
 - **At the start of every session, check that the watcher is running** (a `pythonw` process with `autosync` in its command line) and restart it if not. It stops when the app session restarts (seen 2026-10-02).
@@ -41,6 +42,7 @@ The details are in [docs/03_NOVELTY.md](docs/03_NOVELTY.md).
 ## How to run
 - venv: `.venv` (Python 3.13). Install: `.venv/Scripts/python -m pip install -e ".[dev]"`
 - Tests: `.venv/Scripts/python -m pytest`. Lint: `.venv/Scripts/ruff check src tests eval`
+- Cloud: labels `hard-labels` workflow (progress: `PROGRESS.md` on branch `data-hard-b`); tests `nightly-tests` workflow (`scripts/cloud_test_chain.sh`). Keys to GitHub: `scripts/push_github_secrets.py` (owner runs it).
 - Smoke: `.venv/Scripts/cascade eval --suite smoke`. Server + UI: `.venv/Scripts/cascade serve` (http://127.0.0.1:8787)
 - Data: `cascade data status`. Labels: `cascade labels --dry-run`, then `--approve <code>`. Baselines: `cascade baselines`
 - Verifiers (N1): `cascade verify-labels` (judge calls paid: `--dry-run`, then `--approve`), then `cascade calibrate` (also audits + pairing), `cascade audit-verifiers`, `cascade evaluate-n1`, `cascade simulate-n1`

@@ -270,3 +270,5 @@ P2 starts on "next".
 - Early accuracy (n ~ 30 per dataset, small): t1a 0-14%, t1b 35-74%, t3a 35-71%: the hard suite separates the cheap tier clearly; t1b is close to t3a.
 - Owner: laptop will be off; wants unattended runs and phone progress. Built D-122 (GitHub Actions + `data-hard-b` branch + scripts/hard_progress.py). Handoff at 365 / 7,785 labels. Waiting on the repo secret CASCADE_XKIRO_KEY (owner).
 - Worktree dev server: `.venv` linked to the main checkout's venv (junction, gitignored).
+- Owner ran `scripts/push_github_secrets.py` (keys sealed with the repo's Actions key; values never shown). Cloud label run started 11:26 UTC; 14.2 labels/min (vs ~10 on the laptop); 576 / 7,785 at the first save. Progress now saved every 30 min (owner saw 0s before the first save).
+- D-123: nightly cloud test chain (22 free steps, Linux nightly + Windows Sundays) on the private `data-testworld` branch. First run started 2026-10-31 11:47 UTC.
