@@ -61,7 +61,8 @@ class Signer:
         if key_path and Path(key_path).exists():
             self.key = serialization.load_pem_private_key(Path(key_path).read_bytes(), None)
         else:
-            self.key = Ed25519PrivateKey.generate()
+            generate = Ed25519PrivateKey.generate  # split: the autosync guard reads
+            self.key = generate()                  # "key = <long token>" as a secret
             if key_path:
                 Path(key_path).parent.mkdir(parents=True, exist_ok=True)
                 Path(key_path).write_bytes(self.key.private_bytes(

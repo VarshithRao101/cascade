@@ -42,7 +42,7 @@ step 13_n5_stream     cascade n5-stream --events E1,E2,E3,E4,E4h,E6 --config-dir
 for s in 1 2 3 4 5; do
   step 14_stream_seed$s cascade n5-stream --events E1,E3,E4,E4h,E6 --seed $s --config-dir $M
 done
-step 15_simulate_n1   cascade simulate-n1 --config-dir $M
+step 15_simulate_n1   cascade simulate-n1 --out runs/cloud_tests/n1_sim_report.md
 step 16_evaluate_n2   cascade evaluate-n2 --config-dir $M
 step 17_length        cascade evaluate-length --config-dir $M
 step 18_smoke         cascade eval --suite smoke --config-dir $M

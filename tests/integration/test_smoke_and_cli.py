@@ -1,6 +1,7 @@
 import json
 import subprocess
 import sys
+import sysconfig
 from pathlib import Path
 
 from typer.testing import CliRunner
@@ -34,7 +35,9 @@ def test_cli_init_and_doctor(tmp_path, monkeypatch):
 
 
 def test_cli_entry_point_eval(tmp_path):
-    exe = Path(sys.executable).parent / ("cascade.exe" if sys.platform == "win32" else "cascade")
+    # the scripts dir is next to python.exe in a venv but not in a system install (CI Windows)
+    exe = Path(sysconfig.get_path("scripts")) / ("cascade.exe" if sys.platform == "win32"
+                                                  else "cascade")
     subprocess.run([str(exe), "init"], cwd=tmp_path, check=True, capture_output=True)
     out = subprocess.run([str(exe), "eval", "--suite", "smoke"], cwd=tmp_path, check=True,
                          capture_output=True, text=True).stdout
