@@ -1,0 +1,76 @@
+# Real tiers on the owner's aggregator (chosen 2026-10-02 from `cascade provider` + pings;
+# see docs/15 D-038). Cheap -> strong; different model families per tier (helps N1).
+# The mock world for offline tests lives in runs/mockcheck/config.
+providers:
+  motapis:
+    kind: openai_compatible
+    base_url: https://motapis.com/v1
+    # Owner 2026-10-05: a friend's MotAPI account (keys 14, 15). Every earlier key is banned or
+    # spent and removed from .env. Banned/spent keys retire at once (D-081). D-070/D-071.
+    api_key_env: CASCADE_AGGREGATOR_KEY_14   # from env var or gitignored .env; never stored here
+    extra_key_envs: [CASCADE_AGGREGATOR_KEY_15]   # KEY_17 banned 2026-10-07 (kept in .env)
+    fallback_key_envs: []
+    max_concurrency: 2   # per key; MotAPI free tier: "allows up to 2 requests at the same time" (2026-10-05)
+    retries: 6
+    backoff_s: 5
+  local:   # D-089: Ollama on this laptop's GPU (the Ollama tray app's server; free)
+    kind: ollama
+    base_url: http://127.0.0.1:11434
+    max_concurrency: 1
+    retries: 2
+    backoff_s: 2
+  # D-093: OpenRouter (owner's account) serves x-ai/grok-4.6 = t2a's model; tested 2026-10-07
+  # (one call OK, served-model x-ai/grok-4.6). Used for t2a's missing labels after the
+  # consistency check; t2a itself stays on motapis until then.
+  openrouter:
+    kind: openai_compatible
+    base_url: https://openrouter.ai/api/v1
+    api_key_env: CASCADE_OPENROUTER_KEY   # from the gitignored .env; never stored here
+    max_concurrency: 4
+    retries: 6
+    backoff_s: 5
+  # D-095: Vercel AI Gateway (owner's account, $5 free monthly credit; card on file) serves
+  # spacexai/grok-4.6 = t2a's model. Used to fill t2a's 270 missing labels (2026-10-07).
+  vercel:
+    kind: openai_compatible
+    base_url: https://ai-gateway.vercel.sh/v1
+    api_key_env: CASCADE_VERCEL_KEY   # from the gitignored .env; never stored here
+    max_concurrency: 8
+    retries: 6
+    backoff_s: 5
+  # D-096: kie.ai (owner's account, 80 free credits) serves grok-4-6 through a responses-style
+  # endpoint (adapter `openai_responses`). Fills t2a's important missing labels (2026-10-07).
+  kie:
+    kind: openai_responses
+    base_url: https://api.kie.ai/grok/v1
+    api_key_env: CASCADE_KIE_KEY   # from the gitignored .env; never stored here
+    max_concurrency: 4
+    retries: 4
+    backoff_s: 5
+  # (alternative, NOT active): official xAI API for t2a only, because MotAPI's grok returns
+  # ServiceUnavailable on every call (2026-10-07). Activate after the owner adds the key:
+  # uncomment, confirm the exact model id via GET /v1/models, run the 30-item consistency check.
+  # xai:
+  #   kind: openai_compatible
+  #   base_url: https://api.x.ai/v1
+  #   api_key_env: CASCADE_XAI_KEY   # from the gitignored .env; never stored here
+  #   max_concurrency: 4
+  #   retries: 6
+  #   backoff_s: 5
+tiers:
+  T1:
+    submodels:
+      - {id: t1a, provider: motapis, model: deepseek-v4-flash, ctx: 64000, family: deepseek}
+      - {id: t1b, provider: motapis, model: minimax-m3, ctx: 64000, family: minimax}
+  T2:
+    submodels:
+      - {id: t2a, provider: motapis, model: grok-4.6, ctx: 128000, family: xai}
+      # D-093: switch to `provider: xai` (model id as listed by xAI) once the consistency check passes
+  T3:
+    submodels:
+      # Reasoning model: rejects temperature 0 while reasoning (measured 2026-10-03), so no
+      # temperature is sent (provider default). Its answers are not deterministic (D-064).
+      - {id: t3a, provider: motapis, model: gpt-6-astra, ctx: 128000, family: openai,
+         temperature: null}
+# D-089 tie-break voter: asked only when the two cheap answers disagree; free (local GPU).
+tiebreak: {id: tb, provider: local, model: "qwen2.5:3b", ctx: 8192, family: qwen, timeout_s: 600}

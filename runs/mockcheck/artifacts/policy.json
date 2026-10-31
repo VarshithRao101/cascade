@@ -1,0 +1,323 @@
+{
+  "tasks": {
+    "code": {
+      "task_type": "code",
+      "executors": [
+        "mock-small",
+        "mock-mid",
+        "mock-strong"
+      ],
+      "cuts": [
+        2.25,
+        4.5
+      ],
+      "margin": true,
+      "certified": true,
+      "epsilon": 0.05,
+      "delta": 0.03333333333333333,
+      "guarantee": "G-rel",
+      "n": 135,
+      "k": 1,
+      "p_value": 0.00796991764727514,
+      "pooled_into": null,
+      "note": "207 of 1722 candidates certified (stopped at 207)",
+      "verify": true,
+      "pairing": {
+        "mock-small": "mock-check",
+        "mock-mid": "mock-judge"
+      },
+      "max_escalations": 2,
+      "redundant": [],
+      "tiebreak": false
+    },
+    "factual": {
+      "task_type": "factual",
+      "executors": [
+        "mock-small",
+        "mock-mid",
+        "mock-strong"
+      ],
+      "cuts": [
+        1.75,
+        2.75
+      ],
+      "margin": true,
+      "certified": true,
+      "epsilon": 0.05,
+      "delta": 0.03333333333333333,
+      "guarantee": "G-rel",
+      "n": 350,
+      "k": 9,
+      "p_value": 0.017879995304784922,
+      "pooled_into": null,
+      "note": "105 of 1722 candidates certified (stopped at 105)",
+      "verify": true,
+      "pairing": {
+        "mock-small": "mock-judge",
+        "mock-mid": "mock-check"
+      },
+      "max_escalations": 2,
+      "redundant": [],
+      "tiebreak": false
+    },
+    "math": {
+      "task_type": "math",
+      "executors": [
+        "mock-small",
+        "mock-mid",
+        "mock-strong"
+      ],
+      "cuts": [
+        2.75,
+        6.0
+      ],
+      "margin": true,
+      "certified": true,
+      "epsilon": 0.05,
+      "delta": 0.03333333333333333,
+      "guarantee": "G-rel",
+      "n": 456,
+      "k": 14,
+      "p_value": 0.030693108098867283,
+      "pooled_into": null,
+      "note": "434 of 1722 candidates certified (stopped at 434)",
+      "verify": true,
+      "pairing": {
+        "mock-small": "mock-check",
+        "mock-mid": "mock-judge"
+      },
+      "max_escalations": 2,
+      "redundant": [],
+      "tiebreak": false
+    }
+  },
+  "estimator_version": "est-9972bc08bf+lenp",
+  "calibration_hash": "3312da4a1cff4b00",
+  "meta": {
+    "epsilon": 0.05,
+    "delta": 0.1,
+    "families": {
+      "code": [
+        "code"
+      ],
+      "factual": [
+        "factual"
+      ],
+      "math": [
+        "math"
+      ]
+    },
+    "delta_per_family": 0.03333333333333333,
+    "guarantee": "G-rel",
+    "grid_step": 0.25,
+    "margin": true,
+    "pairings": {
+      "code": {
+        "mock-small": "mock-check",
+        "mock-mid": "mock-judge"
+      },
+      "factual": {
+        "mock-small": "mock-judge",
+        "mock-mid": "mock-check"
+      },
+      "math": {
+        "mock-small": "mock-check",
+        "mock-mid": "mock-judge"
+      }
+    },
+    "ladders": {
+      "code": [
+        "mock-small",
+        "mock-mid",
+        "mock-strong"
+      ],
+      "factual": [
+        "mock-small",
+        "mock-mid",
+        "mock-strong"
+      ],
+      "math": [
+        "mock-small",
+        "mock-mid",
+        "mock-strong"
+      ]
+    },
+    "prune": true,
+    "max_escalations": 2,
+    "tiebreak": false,
+    "mix_ref": {
+      "code": {
+        "edges": [
+          1.5217325687408447,
+          1.7792983055114746,
+          2.0329649448394775,
+          2.362928628921509
+        ],
+        "probs": [
+          0.2074074074074074,
+          0.2,
+          0.2,
+          0.2,
+          0.1925925925925926
+        ],
+        "n": 135
+      },
+      "factual": {
+        "edges": [
+          1.6965521574020386,
+          1.9249037504196167,
+          2.184511661529541,
+          2.5425829887390137
+        ],
+        "probs": [
+          0.20285714285714285,
+          0.2,
+          0.2,
+          0.2,
+          0.19714285714285715
+        ],
+        "n": 350
+      },
+      "math": {
+        "edges": [
+          1.0434468984603882,
+          1.3398582935333252,
+          1.6132137775421143,
+          1.9827473163604736
+        ],
+        "probs": [
+          0.20175438596491227,
+          0.19956140350877194,
+          0.19956140350877194,
+          0.19956140350877194,
+          0.19956140350877194
+        ],
+        "n": 456
+      }
+    },
+    "length_note": "length policy fitted on 941 calibration points, head on 1316",
+    "session": {
+      "alpha": 1.0,
+      "gamma_up": 0.0,
+      "gamma_down": 0.0,
+      "pinned": false,
+      "fallback_strongest": true,
+      "certified": false,
+      "n": 196,
+      "mean_loss": 0.01217201166180758,
+      "p_value": 1.0,
+      "epsilon": 0.05,
+      "delta": 0.1,
+      "note": "no candidate certified: strongest after turn 1",
+      "drift": {
+        "down": 0.1,
+        "up": 0.03,
+        "measured": false
+      }
+    },
+    "breakeven": {
+      "s3a_coef": [
+        0.001852151047477789,
+        -6.233573565518112e-05,
+        -0.0004986266877837914,
+        0.0004985174037247169,
+        -0.0004126142819671876,
+        5.694474360542246e-05,
+        -0.00022391859946932038
+      ],
+      "s3a_overhead_usd": 0.0,
+      "n_train": 1316,
+      "features": [
+        "bias",
+        "log_chars",
+        "digit_share",
+        "code",
+        "newlines",
+        "question_marks",
+        "math"
+      ],
+      "families": {
+        "math": {
+          "cost": {
+            "mock-small": 1.618322368421053e-05,
+            "mock-mid": 0.0001614657894736842,
+            "mock-strong": 0.0018383881578947368
+          },
+          "vpass": {
+            "mock-small": 0.631578947368421,
+            "mock-mid": 0.7653508771929824
+          },
+          "vcost": {
+            "mock-small": 0.0,
+            "mock-mid": 0.0
+          }
+        },
+        "code": {
+          "cost": {
+            "mock-small": 1.7422222222222222e-05,
+            "mock-mid": 0.0001713777777777778,
+            "mock-strong": 0.0018763111111111113
+          },
+          "vpass": {
+            "mock-small": 0.562962962962963,
+            "mock-mid": 0.7037037037037037
+          },
+          "vcost": {
+            "mock-small": 0.0,
+            "mock-mid": 0.0
+          }
+        },
+        "factual": {
+          "cost": {
+            "mock-small": 2.1996714285714287e-05,
+            "mock-mid": 0.00020797371428571428,
+            "mock-strong": 0.00223446
+          },
+          "vpass": {
+            "mock-small": 0.4657142857142857,
+            "mock-mid": 0.8085714285714286
+          },
+          "vcost": {
+            "mock-small": 0.0,
+            "mock-mid": 0.0
+          }
+        }
+      }
+    }
+  },
+  "length": {
+    "code": {
+      "family": "code",
+      "offset": 0,
+      "certified": true,
+      "epsilon": 0.05,
+      "delta": 0.03333333333333333,
+      "n": 135,
+      "k": 0,
+      "p_value": 0.0009833015279105857,
+      "note": "offsets certified: [3, 2, 1, 0]"
+    },
+    "factual": {
+      "family": "factual",
+      "offset": 0,
+      "certified": true,
+      "epsilon": 0.05,
+      "delta": 0.03333333333333333,
+      "n": 350,
+      "k": 7,
+      "p_value": 0.003346043313820486,
+      "note": "offsets certified: [3, 2, 1, 0]"
+    },
+    "math": {
+      "family": "math",
+      "offset": 0,
+      "certified": true,
+      "epsilon": 0.05,
+      "delta": 0.03333333333333333,
+      "n": 456,
+      "k": 5,
+      "p_value": 5.6400194572890804e-06,
+      "note": "offsets certified: [3, 2, 1, 0]"
+    }
+  }
+}

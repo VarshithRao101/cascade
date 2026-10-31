@@ -1,0 +1,16 @@
+# Verifiers and tier pairing (docs/03 N1). Mock rates are SYNTHETIC: false_accept is the blind
+# spot β, false_reject is φ. β rises with the generator's strength (false_accept_by_executor),
+# as "Cheap Verifiers" reports for real cascades, and with item difficulty (difficulty_corr),
+# so misses are correlated with errors. N1's job is to survive exactly this.
+verifiers:
+  - {id: mock-check, kind: mock, false_accept: 0.15, false_reject: 0.05, difficulty_corr: 0.5,
+     false_accept_by_executor: {mock-mid: 0.30, mock-strong: 0.45}}
+  - {id: mock-judge, kind: mock, false_accept: 0.05, false_reject: 0.08, difficulty_corr: 0.5,
+     false_accept_by_executor: {mock-mid: 0.12, mock-strong: 0.25}}
+  - {id: mock-agree, kind: agreement, executor: mock-mid}
+# Fixed pairing: used by the naive baseline and when n1.pairing=false. With pairing on, the
+# calibration picks the verifier per (task family, executor) from the audit split.
+pairing:
+  mock-small: mock-check
+  mock-mid: mock-check
+  mock-strong: mock-judge

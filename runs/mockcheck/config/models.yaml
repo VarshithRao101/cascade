@@ -1,0 +1,21 @@
+# Tiers and providers (docs/06 §2). Model names are never hardcoded in code.
+# P0 ships mock providers only; real providers are added in P1 (docs/10 §4).
+providers:
+  mock:
+    kind: mock
+tiers:
+  T1:
+    submodels:
+      - {id: mock-small, provider: mock, model: mock-small-v1, ctx: 8192, family: mock-a,
+         mock: {skill: 0.85, difficulty_slope: 0.07, latency_ms: 40, out_tokens: 50}}
+  T2:
+    submodels:
+      - {id: mock-mid, provider: mock, model: mock-mid-v1, ctx: 32768, family: mock-b,
+         mock: {skill: 0.92, difficulty_slope: 0.04, latency_ms: 120, out_tokens: 70}}
+  T3:
+    submodels:
+      - {id: mock-strong, provider: mock, model: mock-strong-v1, ctx: 128000, family: mock-c,
+         mock: {skill: 0.97, difficulty_slope: 0.015, latency_ms: 300, out_tokens: 90, truncate_rate: 0.1}}
+# Example for P1 (commented out):
+#  aggregator: {kind: openai_compatible, base_url: "<from owner>", api_key_env: CASCADE_AGGREGATOR_KEY}
+#  ollama:     {kind: ollama, base_url: "http://127.0.0.1:11434"}

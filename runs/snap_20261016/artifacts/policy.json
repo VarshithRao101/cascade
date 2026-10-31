@@ -1,0 +1,316 @@
+{
+  "tasks": {
+    "code": {
+      "task_type": "code",
+      "executors": [
+        "t1a",
+        "t1b",
+        "t3a"
+      ],
+      "cuts": [
+        1.0,
+        1.0
+      ],
+      "margin": true,
+      "certified": true,
+      "epsilon": 0.05,
+      "delta": 0.03333333333333333,
+      "guarantee": "G-rel",
+      "n": 135,
+      "k": 1,
+      "p_value": 0.00796991764727514,
+      "headroom": 0,
+      "pooled_into": null,
+      "note": "65 of 2583 candidates certified (stopped at 65)",
+      "verify": true,
+      "pairing": {
+        "t1a": "agree-t1b",
+        "t1b": "agree-t1a"
+      },
+      "max_escalations": 2,
+      "redundant": [
+        [
+          "t1a",
+          "t1b"
+        ],
+        [
+          "t1b",
+          "t1a"
+        ]
+      ],
+      "tiebreak": true
+    },
+    "factual": {
+      "task_type": "factual",
+      "executors": [
+        "t1a",
+        "t1b",
+        "t2a",
+        "t3a"
+      ],
+      "cuts": [
+        3.25,
+        3.25,
+        3.25
+      ],
+      "margin": true,
+      "certified": true,
+      "epsilon": 0.05,
+      "delta": 0.03333333333333333,
+      "guarantee": "G-rel",
+      "n": 336,
+      "k": 3,
+      "p_value": 3.5628894421095915e-05,
+      "headroom": 0,
+      "pooled_into": null,
+      "note": "24715 of 37023 candidates certified (stopped at 24715)",
+      "verify": true,
+      "pairing": {
+        "t1a": "agree-t1b",
+        "t1b": "agree-t1a",
+        "t2a": "all-a1-b1"
+      },
+      "max_escalations": 2,
+      "redundant": [
+        [
+          "t1a",
+          "t1b"
+        ],
+        [
+          "t1b",
+          "t1a"
+        ]
+      ],
+      "tiebreak": true
+    },
+    "math": {
+      "task_type": "math",
+      "executors": [
+        "t1a",
+        "t1b",
+        "t3a"
+      ],
+      "cuts": [
+        0.0,
+        3.0
+      ],
+      "margin": true,
+      "certified": true,
+      "epsilon": 0.05,
+      "delta": 0.03333333333333333,
+      "guarantee": "G-rel",
+      "n": 454,
+      "k": 3,
+      "p_value": 1.97790916398864e-07,
+      "headroom": 0,
+      "pooled_into": null,
+      "note": "1729 of 2583 candidates certified (stopped at 1729)",
+      "verify": true,
+      "pairing": {
+        "t1a": "agree-t1b",
+        "t1b": "agree-t1a"
+      },
+      "max_escalations": 2,
+      "redundant": [
+        [
+          "t1a",
+          "t1b"
+        ],
+        [
+          "t1b",
+          "t1a"
+        ]
+      ],
+      "tiebreak": true
+    }
+  },
+  "estimator_version": "est-e8ed98f94a",
+  "calibration_hash": "9b384e2311e0ad33",
+  "meta": {
+    "epsilon": 0.05,
+    "delta": 0.1,
+    "families": {
+      "code": [
+        "code"
+      ],
+      "factual": [
+        "factual"
+      ],
+      "math": [
+        "math"
+      ]
+    },
+    "delta_per_family": 0.03333333333333333,
+    "delta_by_family": {
+      "code": 0.03333333333333333,
+      "factual": 0.03333333333333333,
+      "math": 0.03333333333333333
+    },
+    "guarantee": "G-rel",
+    "grid_step": 0.25,
+    "margin": true,
+    "pairings": {
+      "code": {
+        "t1a": "agree-t1b",
+        "t1b": "agree-t1a",
+        "t2a": "vis-tests"
+      },
+      "factual": {
+        "t1a": "agree-t1b",
+        "t1b": "agree-t1a",
+        "t2a": "all-a1-b1"
+      },
+      "math": {
+        "t1a": "agree-t1b",
+        "t1b": "agree-t1a",
+        "t2a": "agree-t1a"
+      }
+    },
+    "ladders": {
+      "code": [
+        "t1a",
+        "t1b",
+        "t3a"
+      ],
+      "factual": [
+        "t1a",
+        "t1b",
+        "t2a",
+        "t3a"
+      ],
+      "math": [
+        "t1a",
+        "t1b",
+        "t3a"
+      ]
+    },
+    "prune": true,
+    "max_escalations": 2,
+    "tiebreak": true,
+    "mix_ref": {
+      "code": {
+        "edges": [
+          0.2735048830509186,
+          0.486431360244751,
+          0.7213654518127441,
+          0.953006386756897
+        ],
+        "probs": [
+          0.2074074074074074,
+          0.2,
+          0.2,
+          0.2,
+          0.1925925925925926
+        ],
+        "n": 135
+      },
+      "factual": {
+        "edges": [
+          0.4562000632286072,
+          0.7578835487365723,
+          0.9716485738754272,
+          1.3246352672576904
+        ],
+        "probs": [
+          0.20238095238095238,
+          0.19940476190476192,
+          0.19940476190476192,
+          0.19940476190476192,
+          0.19940476190476192
+        ],
+        "n": 336
+      },
+      "math": {
+        "edges": [
+          0.03278786689043045,
+          0.23545777797698975,
+          0.41079169511795044,
+          0.6238759160041809
+        ],
+        "probs": [
+          0.20044052863436124,
+          0.20044052863436124,
+          0.20044052863436124,
+          0.20044052863436124,
+          0.19823788546255505
+        ],
+        "n": 454
+      }
+    },
+    "length_note": "no length labels: length policy not fitted (heuristic classes)",
+    "session": null,
+    "breakeven": {
+      "s3a_coef": [
+        0.0008318644974166017,
+        0.00012944712265272121,
+        0.0014481286783412672,
+        -0.001150583096185909,
+        0.0005331932823253674,
+        -0.00010181976794804906,
+        0.0005099468132024473
+      ],
+      "s3a_overhead_usd": 0.0,
+      "n_train": 1074,
+      "features": [
+        "bias",
+        "log_chars",
+        "digit_share",
+        "code",
+        "newlines",
+        "question_marks",
+        "math"
+      ],
+      "families": {
+        "math": {
+          "cost": {
+            "t1a": 0.000109742422907489,
+            "t1b": 0.00027657455947136564,
+            "t3a": 0.00290754845814978
+          },
+          "vpass": {
+            "t1a": 0.9118942731277533,
+            "t1b": 0.9118942731277533
+          },
+          "vcost": {
+            "t1a": 0.00027657455947136564,
+            "t1b": 0.000109742422907489
+          }
+        },
+        "code": {
+          "cost": {
+            "t1a": 0.00012656881481481482,
+            "t1b": 0.00036168222222222223,
+            "t3a": 0.0030382222222222225
+          },
+          "vpass": {
+            "t1a": 0.725925925925926,
+            "t1b": 0.725925925925926
+          },
+          "vcost": {
+            "t1a": 0.00036168222222222223,
+            "t1b": 0.00012656881481481482
+          }
+        },
+        "factual": {
+          "cost": {
+            "t1a": 0.0001645491666666667,
+            "t1b": 0.00043365714285714283,
+            "t2a": 0.004889818452380952,
+            "t3a": 0.003935982142857143
+          },
+          "vpass": {
+            "t1a": 0.8482142857142857,
+            "t1b": 0.8482142857142857,
+            "t2a": 0.7767857142857143
+          },
+          "vcost": {
+            "t1a": 0.00043365714285714283,
+            "t1b": 0.0001645491666666667,
+            "t2a": 0.0005982063095238096
+          }
+        }
+      }
+    }
+  },
+  "length": {}
+}
