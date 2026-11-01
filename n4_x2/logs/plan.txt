@@ -1,0 +1,17 @@
+This plan makes PAID calls. Review the estimate, then re-run with --approve ec439949
+submodel        task        calls    tok_in   tok_out         USD
+t1a             code         1508    199249    663520      0.1294
+t1a             math         1400    157808    539000      0.1045
+t1a             mc           3920    969670    258720      0.1843
+t1a             math         3692    466657   1421420      0.2832
+t1b             code         1508    199249    663520      0.0922
+t1b             math         1400    157808    539000      0.0748
+t1b             mc           3920    969670    258720      0.0627
+t1b             math         3692    466657   1421420      0.1988
+t3a             code         1508    199249    663520      4.3796
+t3a             math         1400    157808    539000      3.5496
+t3a             mc           3920    969670    258720      3.4917
+t3a             math         3692    466657   1421420      9.4618
+TOTAL                       31560   5380152   8647980     22.0127
+ESTIMATE (assumed output lengths, +10% margin); prices motapis-a42d372c-2026-10-02; paid=True
+Approval code for this exact plan: ec439949
