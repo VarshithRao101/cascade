@@ -9,7 +9,8 @@ TOTAL                        3600   1807755    237600      1.8110
 ESTIMATE (assumed output lengths, +10% margin); prices motapis-a42d372c-2026-10-02; paid=True
 Approval code for this exact plan: 6b1a642a
 [cascade] key CASCADE_XKIRO_KEY_2 resting 30 min: quota/balance (RateLimitError 429): litellm.RateLimitError: RateLimitError: OpenAIException - You've reached today's free-model token quota. Your plan's paid al
-[cascade] key CASCADE_XKIRO_KEY resting 30 min: quota/balance (RateLimitError 429): litellm.RateLimitError: RateLimitError: OpenAIException - You've reached today's free-model token quota. Your plan's paid al
+[cascade] key CASCADE_XKIRO_KEY_2 resting 30 min: quota/balance (RateLimitError 429): litellm.RateLimitError: RateLimitError: OpenAIException - You've reached today's free-model token quota. Your plan's paid al
+[cascade] key CASCADE_XKIRO_KEY_2 resting 30 min: quota/balance (RateLimitError 429): litellm.RateLimitError: RateLimitError: OpenAIException - You've reached today's free-model token quota. Your plan's paid al
 [cascade] key CASCADE_XKIRO_KEY resting 30 min: quota/balance (RateLimitError 429): litellm.RateLimitError: RateLimitError: OpenAIException - You've reached today's free-model token quota. Your plan's paid al
 [cascade] key CASCADE_XKIRO_KEY resting 30 min: quota/balance (RateLimitError 429): litellm.RateLimitError: RateLimitError: OpenAIException - You've reached today's free-model token quota. Your plan's paid al
 [cascade] key CASCADE_XKIRO_KEY_2 resting 30 min: quota/balance (RateLimitError 429): litellm.RateLimitError: RateLimitError: OpenAIException - You've reached today's free-model token quota. Your plan's paid al
@@ -18,8 +19,10 @@ Approval code for this exact plan: 6b1a642a
 [cascade] key CASCADE_XKIRO_KEY resting 30 min: quota/balance (RateLimitError 429): litellm.RateLimitError: RateLimitError: OpenAIException - You've reached today's free-model token quota. Your plan's paid al
 [cascade] key CASCADE_XKIRO_KEY resting 30 min: quota/balance (RateLimitError 429): litellm.RateLimitError: RateLimitError: OpenAIException - You've reached today's free-model token quota. Your plan's paid al
 [cascade] key CASCADE_XKIRO_KEY resting 30 min: quota/balance (RateLimitError 429): litellm.RateLimitError: RateLimitError: OpenAIException - You've reached today's free-model token quota. Your plan's paid al
-[cascade] key CASCADE_XKIRO_KEY_2 resting 30 min: quota/balance (RateLimitError 429): litellm.RateLimitError: RateLimitError: OpenAIException - You've reached today's free-model token quota. Your plan's paid al
-[cascade] key CASCADE_XKIRO_KEY_2 resting 30 min: quota/balance (RateLimitError 429): litellm.RateLimitError: RateLimitError: OpenAIException - You've reached today's free-model token quota. Your plan's paid al
+[cascade] key CASCADE_XKIRO_KEY resting 30 min: quota/balance (RateLimitError 429): litellm.RateLimitError: RateLimitError: OpenAIException - You've reached today's free-model token quota. Your plan's paid al
+[cascade] key CASCADE_XKIRO_KEY resting 30 min: quota/balance (RateLimitError 429): litellm.RateLimitError: RateLimitError: OpenAIException - You've reached today's free-model token quota. Your plan's paid al
+[cascade] key CASCADE_XKIRO_KEY resting 30 min: quota/balance (RateLimitError 429): litellm.RateLimitError: RateLimitError: OpenAIException - You've reached today's free-model token quota. Your plan's paid al
+[cascade] key CASCADE_XKIRO_KEY resting 30 min: quota/balance (RateLimitError 429): litellm.RateLimitError: RateLimitError: OpenAIException - You've reached today's free-model token quota. Your plan's paid al
 [cascade] key CASCADE_XKIRO_KEY resting 30 min: quota/balance (RateLimitError 429): litellm.RateLimitError: RateLimitError: OpenAIException - You've reached today's free-model token quota. Your plan's paid al
 [cascade] key CASCADE_XKIRO_KEY resting 30 min: quota/balance (RateLimitError 429): litellm.RateLimitError: RateLimitError: OpenAIException - You've reached today's free-model token quota. Your plan's paid al
 
@@ -64,5 +67,14 @@ Approval code for this exact plan: 6b1a642a
 
 [1;31mGive Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new[0m
 
-run run_20261101T132341Z_b741e3: done=0 skipped=0 errors=12 cost=$0.0000
+
+[1;31mGive Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new[0m
+
+
+[1;31mGive Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new[0m
+
+
+[1;31mGive Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new[0m
+
+run run_20261101T220224Z_55c8cb: done=0 skipped=0 errors=12 cost=$0.0000
 STOPPED: QUOTA EXHAUSTED on key CASCADE_XKIRO_KEY; re-run later (finished turns are kept).
