@@ -1,0 +1,20 @@
+# List prices from https://motapis.com/api/pricing (pricing_version a42d372c..., fetched
+# 2026-10-02, saved in data/provider/motapis_pricing.json). Conversion (new-api convention,
+# ASSUMPTION): input $/1M = model_ratio * 2; output = input * completion_ratio.
+# All four models are also enabled for the provider's "free" group (ratio 0): the account's
+# billing counter read $0 after 12 test calls (MEASURED). We still account LIST prices, because
+# the research claim is about net cost; actual charges are tracked separately.
+version: "motapis-a42d372c-2026-10-02"
+currency: USD
+models:
+  t1a: {input_per_mtok: 0.15, output_per_mtok: 0.15, cached_input_per_mtok: 0.15, source: "openrouter list mistralai/ministral-8b-2512 (free on xKiro)", checked: "2026-10-10"}
+  t1b: {input_per_mtok: 0.03, output_per_mtok: 0.13, cached_input_per_mtok: 0.03, source: "openrouter list qwen/qwen3.7-flash (free on xKiro)", checked: "2026-10-10"}
+  t2a: {input_per_mtok: 0.68, output_per_mtok: 2.09, cached_input_per_mtok: 0.68, source: "openrouter list mistralai/mistral-large-4-0 (free on xKiro)", checked: "2026-10-10"}
+  t3a: {input_per_mtok: 2.00, output_per_mtok: 6.00, cached_input_per_mtok: 2.00, source: "openrouter list qwen/qwen3.8-max-0902 (free on xKiro)", checked: "2026-10-10"}
+  tb: {input_per_mtok: 0.0, output_per_mtok: 0.0, cached_input_per_mtok: 0.0, source: "local Ollama on the laptop GPU (D-089): no API cost; GPU energy estimated in the ledger", checked: "2026-10-06"}
+  # verifier models are priced under the verifier id
+  judge-sonnet: {input_per_mtok: 1.20, output_per_mtok: 6.00, cached_input_per_mtok: 1.20, source: "motapis /api/pricing claude-sonnet-5-5", checked: "2026-10-02"}
+local:
+  electricity_per_kwh: 0.0
+  gpu_hourly_amortized: 0.0
+cpu_per_second: 0.0

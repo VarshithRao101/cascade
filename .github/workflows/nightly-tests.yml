@@ -1,14 +1,15 @@
 # Nightly FREE test chain in the cloud (D-123): lint, full pytest, real-data evaluation chain on
 # the frozen 2026-10-16 snapshot, mock-world N1/N2/N4/N5 simulations, hardcore API/sandbox/MCP
 # suites, smoke, doctor, wheel + fresh-venv install. No API keys, no paid calls.
-# Linux every night (02:00 IST) and on code pushes; Windows (the owner's platform) on Sundays.
+# Free-minutes budget (D-125): Linux weekly (Sunday 02:00 IST) and on code pushes; Windows (the
+# owner's platform, 2x minutes) on the 1st of each month. A manual run tests Linux only.
 # Test data comes from the private branch `data-testworld` (runs/ and data/raw are gitignored).
 name: nightly-tests
 
 on:
   schedule:
-    - cron: "30 20 * * *"   # Linux, nightly
-    - cron: "45 20 * * 0"   # Windows, Sunday night
+    - cron: "30 20 * * 6"   # Linux, weekly (Saturday 20:30 UTC = Sunday 02:00 IST)
+    - cron: "45 20 1 * *"   # Windows, monthly
   workflow_dispatch:
   push:
     branches: [main]
@@ -27,8 +28,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # Sunday cron -> Windows; manual run -> both; nightly cron and pushes -> Linux
-        os: ${{ fromJSON(github.event.schedule == '45 20 * * 0' && '["windows-latest"]' || github.event_name == 'workflow_dispatch' && '["ubuntu-latest","windows-latest"]' || '["ubuntu-latest"]') }}
+        # monthly cron -> Windows; everything else -> Linux
+        os: ${{ fromJSON(github.event.schedule == '45 20 1 * *' && '["windows-latest"]' || '["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 150
     defaults:

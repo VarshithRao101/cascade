@@ -1,0 +1,9 @@
+# x2 world (2026-10-10; in the repo since 2026-11-01 for the cloud queue, D-125). No secrets here.
+host: 127.0.0.1
+port: 8787
+db_path: runs/x2/cascade.db
+runs_dir: runs/x2
+artifacts_dir: runs/x2/artifacts
+ui_enabled: true
+mcp_enabled: false
+log_content: true

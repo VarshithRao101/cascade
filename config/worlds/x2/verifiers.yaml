@@ -1,0 +1,27 @@
+# Real verifiers (P4, N1). None of them sees the gold answer or hidden benchmark tests.
+#   vis-tests     the prompt's visible examples, run against the answer's code (sandboxed)
+#   arith         SymPy re-computation of every stated arithmetic step
+#   agree-*       a second independent solve by another executor; pass iff answers agree
+#                 (code: both programs give identical results on the prompt's example
+#                 calls and mutated versions of them, D-082)
+#   judge-sonnet  LLM judge (different family from every tier); priced under its id
+verifiers:
+  - {id: vis-tests, kind: code_tests, timeout_s: 10}
+  - {id: arith, kind: sympy}
+  - {id: agree-t1a, kind: agreement, executor: t1a, max_tokens: 2048}
+  - {id: agree-t1b, kind: agreement, executor: t1b, max_tokens: 2048}
+  # Composites (D-082): pass only if every member passes. Free to label (derived from the
+  # members' stored verdicts); N1 pairs one only where the stricter check certifies cheaper.
+  - {id: all-a1-b1, kind: all, members: [agree-t1a, agree-t1b]}
+  - {id: all-a1-ar, kind: all, members: [agree-t1a, arith]}
+  - {id: all-b1-ar, kind: all, members: [agree-t1b, arith]}
+  - {id: all-a1-vis, kind: all, members: [agree-t1a, vis-tests]}
+  - {id: all-b1-vis, kind: all, members: [agree-t1b, vis-tests]}
+  - {id: judge-sonnet, kind: judge, provider: xkiro, model: cohere/command-a,
+     family: cohere, max_tokens: 512}   # x2: free cohere judge (id kept)
+# Fixed pairing (naive baseline / n1.pairing=false). With pairing on, calibration chooses
+# per (task family, executor) on the audit split, never pairing a same-family checker.
+pairing:
+  t1a: judge-sonnet
+  t1b: judge-sonnet
+  t2a: judge-sonnet

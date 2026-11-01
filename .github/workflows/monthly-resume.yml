@@ -1,0 +1,21 @@
+# Turns the cloud job queue back on when a new month's free minutes arrive (D-125).
+name: monthly-resume
+
+on:
+  schedule:
+    - cron: "10 0 1 * *"
+  workflow_dispatch:
+
+permissions:
+  actions: write
+
+jobs:
+  resume:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - run: |
+          gh workflow enable cloud-queue.yml --repo "$GITHUB_REPOSITORY"
+          gh workflow run cloud-queue.yml --ref main --repo "$GITHUB_REPOSITORY"

@@ -1,0 +1,102 @@
+# Cloud job queue inside the FREE GitHub plan (D-125). Jobs: cloud/queue.json (owner-approved
+# plans only). State on the private branch data-queue; minutes budget on data-budget
+# (scripts/actions_budget.py). When the month's free budget is used up the queue disables itself;
+# the monthly-resume workflow turns it back on on the 1st. When the queue is empty it disables
+# itself too.
+name: cloud-queue
+
+on:
+  schedule:
+    - cron: "17 */6 * * *"   # backup restart; normal chaining is the self-dispatch below
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [cloud/queue.json, .github/workflows/cloud-queue.yml]
+
+concurrency:
+  group: cloud-queue
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  queue:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      CASCADE_XKIRO_KEY: ${{ secrets.CASCADE_XKIRO_KEY }}
+      CASCADE_XKIRO_KEY_2: ${{ secrets.CASCADE_XKIRO_KEY_2 }}
+      CASCADE_AGGREGATOR_KEY_14: ${{ secrets.CASCADE_AGGREGATOR_KEY_14 }}
+      CASCADE_AGGREGATOR_KEY_18: ${{ secrets.CASCADE_AGGREGATOR_KEY_18 }}
+      CASCADE_AGGREGATOR_KEY_19: ${{ secrets.CASCADE_AGGREGATOR_KEY_19 }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Start clock
+        run: echo "T0=$(date +%s)" >> "$GITHUB_ENV"
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with: {ref: data-budget, path: _budget}
+      - uses: actions/checkout@v4
+        with: {ref: data-queue, path: _queue}
+
+      - name: Budget gate
+        id: gate
+        run: |
+          left=$(python3 scripts/actions_budget.py remaining --file _budget/BUDGET.json)
+          echo "Free minutes left this month for long jobs: $left" >> "$GITHUB_STEP_SUMMARY"
+          if [ "$left" -lt 45 ]; then
+            echo "Monthly free budget used up: pausing until the 1st (monthly-resume)." >> "$GITHUB_STEP_SUMMARY"
+            gh workflow disable cloud-queue.yml || true
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            work=$(( left - 25 )); [ $work -gt 300 ] && work=300
+            echo "WORK=$work" >> "$GITHUB_ENV"
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.gate.outputs.go == 'true'
+        with:
+          ref: data-testworld
+          path: _tw
+          sparse-checkout: data/raw
+      - uses: actions/setup-python@v5
+        if: steps.gate.outputs.go == 'true'
+        with: {python-version: "3.13", cache: pip}
+      - name: Install
+        if: steps.gate.outputs.go == 'true'
+        run: |
+          pip install -q -e ".[api,eval]"
+          mkdir -p data/raw && cp _tw/data/raw/*.jsonl data/raw/
+
+      - name: Run the next job
+        id: run
+        if: steps.gate.outputs.go == 'true'
+        run: |
+          set +e
+          python scripts/cloud_queue.py --minutes "$WORK" | tee run.txt
+          last=$(tail -1 run.txt)
+          echo "state=$(echo "$last" | sed -nE 's/^STATE=([a-z_]+).*/\1/p')" >> "$GITHUB_OUTPUT"
+          { echo '```'; tail -30 run.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          for f in _queue/*/PROGRESS.md; do [ -f "$f" ] && { cat "$f"; echo; } >> "$GITHUB_STEP_SUMMARY"; done
+
+      - name: Record minutes
+        if: always()
+        run: |
+          used=$(( ( $(date +%s) - T0 ) / 60 + 2 ))
+          python3 scripts/actions_budget.py add $used --file _budget/BUDGET.json | tee -a "$GITHUB_STEP_SUMMARY"
+          cd _budget
+          git -c user.name=cascade-cloud -c user.email=cascade-cloud@users.noreply.github.com commit -qam "budget +$used min" || true
+          for i in 1 2 3; do git pull -q --rebase origin data-budget && git push -q origin HEAD:data-budget && break; sleep 5; done
+
+      - name: Chain or stop
+        if: steps.gate.outputs.go == 'true'
+        run: |
+          case "${{ steps.run.outputs.state }}" in
+            empty)        gh workflow disable cloud-queue.yml ;;
+            plan_changed) echo "Stopped: a job's plan changed; needs a new owner approval." >> "$GITHUB_STEP_SUMMARY" ;;
+            done)         gh workflow run cloud-queue.yml --ref main ;;   # next job
+            run)          [ $(( $(date +%s) - T0 )) -ge 3600 ] && gh workflow run cloud-queue.yml --ref main || true ;;
+          esac

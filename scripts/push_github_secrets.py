@@ -1,5 +1,6 @@
-"""Copy the xKiro key(s) from the local .env / keyring into the repo's GitHub Actions secrets
-(D-122). Run it yourself; values are never printed, logged or written anywhere else.
+"""Copy API keys (default: the xKiro keys) from the local .env / keyring into the repo's GitHub
+Actions secrets (D-122, D-125). Run it yourself; values are never printed, logged or written
+anywhere else.
 
 How: the GitHub token comes from Git Credential Manager (`git credential fill`, the same login
 git push uses); each value is sealed with the repo's Actions public key (libsodium sealed box,
@@ -8,6 +9,7 @@ Needs: pip install pynacl
 Usage (from the main checkout):
   .venv/Scripts/python scripts/push_github_secrets.py           # set the secrets
   .venv/Scripts/python scripts/push_github_secrets.py --check   # only show what would be set
+  .venv/Scripts/python scripts/push_github_secrets.py --names CASCADE_AGGREGATOR_KEY_14  # others
 """
 
 from __future__ import annotations
@@ -56,17 +58,20 @@ def is_private(token: str) -> bool:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--check", action="store_true", help="show what would be set; send nothing")
+    ap.add_argument("--names", nargs="+", default=list(NAMES),
+                    help="key names to copy (upper-case env-var names)")
     a = ap.parse_args()
+    names = [n for n in a.names if n.isupper() and n.startswith("CASCADE_")]
 
     from certcascade.config.dotenv import load_dotenv
     from certcascade.config.secrets import get_key
 
     load_dotenv(REPO_ROOT / ".env")
-    found = {n: v for n in NAMES if (v := get_key(n))}
-    for n in NAMES:
+    found = {n: v for n in names if (v := get_key(n))}
+    for n in names:
         print(f"{n}: {'found' if n in found else 'not found (skipped)'}")
-    if "CASCADE_XKIRO_KEY" not in found:
-        raise SystemExit("CASCADE_XKIRO_KEY is missing locally; nothing sent")
+    if not found:
+        raise SystemExit("none of these keys exist locally; nothing sent")
     token = github_token()
     if not is_private(token):
         raise SystemExit("repo is not private; refusing to send secrets (docs/17)")
