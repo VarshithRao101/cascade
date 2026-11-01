@@ -274,3 +274,7 @@ P2 starts on "next".
 - D-123: nightly cloud test chain (22 free steps, Linux nightly + Windows Sundays) on the private `data-testworld` branch. First run started 2026-10-31 11:47 UTC.
 - First cloud test run: 24/26 steps on Linux and Windows. Fixed: autosync-guard false positive on answer_cert.py (failing since 2026-10-25), Windows-only CLI test path (sysconfig scripts dir), simulate-n1 has no --config-dir. Rerun 2026-10-31 16:43 UTC: **0 failed steps on Linux and Windows**.
 - Hard labels at 17:12 UTC: 5,042 / 7,785 (64.8%), 14/min; first 320-min run chained into the next automatically. Early accuracy: t1a 13-42%, t1b 47-86%, t3a 48-83% (t1b >= t3a on every hard dataset so far).
+
+## 2026-11-01 — hard labels done, judge run in the cloud
+- Labels 7,785 / 7,785 at 01:29 UTC (D-124 has the accuracy table); nightly tests passed (GitHub started the 20:30 cron at 23:29).
+- Owner approved judge plan 61eba569; `hard-verify` workflow started 04:57 UTC (plan check passed).
