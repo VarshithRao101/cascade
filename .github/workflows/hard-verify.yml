@@ -1,0 +1,154 @@
+# hard_B verifier labels + free evaluation chain in the cloud (D-124).
+# Owner-approved judge plan 61eba569 (2026-11-01): every hard_B answer (train/audit/calibration/
+# validation; never the frozen test) gets the judge (xKiro cohere/command-a) and the free
+# verifiers. Resumable 320-min runs that chain themselves; progress in VERIFY_PROGRESS.md on
+# the private branch data-hard-b. When done: free chain (calibrate, audits, evaluate-n1/-d,
+# baselines, gates, pareto) on validation; reports go to data-hard-b/reports; then it disables
+# itself. The frozen test needs a separate owner approval.
+name: hard-verify
+
+on:
+  schedule:
+    - cron: "37 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [.github/workflows/hard-verify.yml]
+
+concurrency:
+  group: hard-verify
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: write
+
+env:
+  APPROVAL: 61eba569
+  CFG: config/worlds/hard_B
+  WORKERS: 12
+  WORK_MINUTES: 320
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      CASCADE_XKIRO_KEY: ${{ secrets.CASCADE_XKIRO_KEY }}
+      CASCADE_XKIRO_KEY_2: ${{ secrets.CASCADE_XKIRO_KEY_2 }}
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          ref: data-hard-b
+          path: _data
+
+      - name: Check state and key
+        id: gate
+        run: |
+          labels=$(cat _data/STATE 2>/dev/null || echo missing)
+          vstate=$(cat _data/VERIFY_STATE 2>/dev/null || echo verify)
+          if [ "$vstate" = "done" ] || [ "$vstate" = "chain_failed" ]; then
+            { echo "Verifier run finished (VERIFY_STATE=$vstate)."; echo; cat _data/VERIFY_PROGRESS.md; } >> "$GITHUB_STEP_SUMMARY"
+            gh workflow disable hard-verify.yml || true
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          elif [ "$labels" != "done" ]; then
+            echo "Waiting: the label run (hard-labels) is not finished (STATE=$labels)." >> "$GITHUB_STEP_SUMMARY"
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          elif [ -z "$CASCADE_XKIRO_KEY" ]; then
+            echo "Waiting: repository secret CASCADE_XKIRO_KEY is missing." >> "$GITHUB_STEP_SUMMARY"
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-python@v5
+        if: steps.gate.outputs.go == 'true'
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install and restore state
+        if: steps.gate.outputs.go == 'true'
+        run: |
+          pip install -e ".[api,eval]"
+          mkdir -p runs/hard_B data/raw
+          cp _data/cascade.db runs/hard_B/cascade.db
+          cp _data/raw/*.jsonl data/raw/
+
+      - name: Check the approved plan is unchanged
+        if: steps.gate.outputs.go == 'true'
+        run: |
+          cascade verify-labels --config-dir $CFG --dry-run | tee plan.txt
+          if ! grep -q "Approval code for this exact plan: $APPROVAL" plan.txt; then
+            echo "STOPPED: the verifier plan differs from the approved one ($APPROVAL). Needs a new owner approval." >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+      - name: Collect verifier labels
+        id: run
+        if: steps.gate.outputs.go == 'true'
+        run: |
+          echo "STARTED=$(date +%s)" >> "$GITHUB_ENV"
+          ( while sleep 1800; do bash scripts/hard_verify_save.sh "hard_B verifiers (live)"; done ) > /dev/null 2>&1 &
+          SAVER=$!
+          set +e
+          timeout --signal=TERM --kill-after=60 "${WORK_MINUTES}m" \
+            cascade verify-labels --config-dir $CFG --approve $APPROVAL --workers $WORKERS > run_full.txt 2>&1
+          rc=$?
+          set -e
+          kill $SAVER 2>/dev/null; wait $SAVER 2>/dev/null || true
+          grep -v "LiteLLM" run_full.txt | tail -40 | tee run.txt
+          line=$(grep -E "^run run_.* done=" run.txt | tail -1 || true)
+          done_n=$(echo "$line" | sed -nE 's/.* done=([0-9]+).*/\1/p')
+          errs=$(echo "$line" | sed -nE 's/.* errors=([0-9]+).*/\1/p')
+          # finished = the command ran to its end; complete = nothing failed, or a rerun made no
+          # progress (persistent errors are reported, not retried forever)
+          if [ "$rc" = "0" ] && [ -n "$line" ] && ! grep -q "STOPPED" run.txt \
+             && { [ "${errs:-1}" = "0" ] || [ "${done_n:-1}" = "0" ]; }; then
+            echo "complete=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "complete=false" >> "$GITHUB_OUTPUT"
+          fi
+          echo "rc=$rc done=${done_n:-?} errors=${errs:-?}"
+
+      - name: Save progress
+        if: always() && steps.gate.outputs.go == 'true'
+        run: |
+          bash scripts/hard_verify_save.sh "hard_B verifiers"
+          { cat _data/VERIFY_PROGRESS.md; echo; echo '```'; tail -15 run.txt 2>/dev/null; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Free evaluation chain (validation only, no paid calls)
+        if: steps.run.outputs.complete == 'true'
+        run: |
+          set +e
+          mkdir -p logs _data/reports
+          step() { n=$1; shift; "$@" > "logs/$n.log" 2>&1; rc=$?
+                   echo "| $n | $([ $rc = 0 ] && echo PASS || echo "FAIL rc=$rc") | $(grep -v LiteLLM logs/$n.log | grep -v '^\s*$' | tail -1 | cut -c1-110 | tr '|' '/') |" >> chain.md; }
+          echo "| step | result | last line |" > chain.md; echo "|---|---|---|" >> chain.md
+          step 01_calibrate cascade calibrate --config-dir $CFG
+          step 02_audit     cascade audit-verifiers --config-dir $CFG
+          step 03_baselines cascade baselines --config-dir $CFG
+          step 04_eval_d    cascade evaluate-d --config-dir $CFG
+          step 05_eval_n1   cascade evaluate-n1 --config-dir $CFG
+          step 06_gates     cascade evaluate-gates --config-dir $CFG
+          step 07_pareto    cascade pareto --config-dir $CFG
+          cp runs/hard_B/*.md _data/reports/ 2>/dev/null || true
+          cp runs/hard_B/artifacts/policy.json _data/reports/ 2>/dev/null || true
+          cp logs/*.log _data/reports/ ; cp chain.md _data/reports/CHAIN.md
+          { echo "## Evaluation chain (validation)"; cat chain.md; } >> "$GITHUB_STEP_SUMMARY"
+          # calibration or the N1 evaluation failed -> chain_failed: stop (no hourly retries);
+          # after a fix, set VERIFY_STATE back to verify and re-enable the workflow
+          if grep -qE "^\| 0[15]_[a-z_0-9]+ \| FAIL" chain.md; then
+            echo "chain_failed" > _data/VERIFY_STATE
+          else
+            echo "done" > _data/VERIFY_STATE
+          fi
+          bash scripts/hard_verify_save.sh "hard_B evaluation chain"
+          gh workflow disable hard-verify.yml || true
+
+      - name: Start the next run
+        if: steps.gate.outputs.go == 'true' && steps.run.outputs.complete != 'true'
+        run: |
+          if [ $(( $(date +%s) - STARTED )) -ge 3600 ]; then gh workflow run hard-verify.yml --ref main; fi
