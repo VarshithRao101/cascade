@@ -1,0 +1,10 @@
+submodel        task        calls    tok_in   tok_out         USD
+t1a             factual       900    451939     59400      0.0767
+t1b             factual       900    451939     59400      0.0213
+t3a             factual       900    451939     59400      1.2603
+t1a             factual       300    150646     19800      0.0256
+t1b             factual       300    150646     19800      0.0071
+t3a             factual       300    150646     19800      0.4201
+TOTAL                        3600   1807755    237600      1.8110
+ESTIMATE (assumed output lengths, +10% margin); prices motapis-a42d372c-2026-10-02; paid=True
+Approval code for this exact plan: 6b1a642a
