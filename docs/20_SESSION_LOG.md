@@ -278,3 +278,4 @@ P2 starts on "next".
 ## 2026-11-01 — hard labels done, judge run in the cloud
 - Labels 7,785 / 7,785 at 01:29 UTC (D-124 has the accuracy table); nightly tests passed (GitHub started the 20:30 cron at 23:29).
 - Owner approved judge plan 61eba569; `hard-verify` workflow started 04:57 UTC (plan check passed).
+- Owner chose A (tie-break), C (N2/N4), D (second provider) and "everything free". Built D-125 (free-minutes queue + budget; tests weekly) and D-126 (N2 CoQA collector + switch matrix, 4 tests). Queue started N4 on x2 at 05:49 UTC; hard_A follows. Tie-break votes running on the laptop GPU. Judge early finding: cohere judge passes 78% of WRONG hard answers (weak verifier on hard sets); vis-tests 14%.
