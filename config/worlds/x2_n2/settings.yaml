@@ -1,0 +1,9 @@
+# x2_n2 world: x2 models, own db for the N2 CoQA sessions (D-126). No secrets here.
+host: 127.0.0.1
+port: 8787
+db_path: runs/x2_n2/cascade.db
+runs_dir: runs/x2_n2
+artifacts_dir: runs/x2_n2/artifacts
+ui_enabled: true
+mcp_enabled: false
+log_content: true

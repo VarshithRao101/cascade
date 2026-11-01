@@ -2,15 +2,37 @@
   "_doc": "Cloud job queue (D-125). Jobs run in order inside the monthly free-minutes budget; state lives on the private branch data-queue under <name>/. Every job is an owner-approved plan: the runner re-checks the approval code before each run and stops if the plan changed. post = free follow-up commands run once the job is complete.",
   "jobs": [
     {
+      "name": "n2_x2",
+      "what": "N2 switch matrix on CoQA, provider B (owner approval 2026-11-01)",
+      "approval": "6b1a642a",
+      "db": "runs/x2_n2/cascade.db",
+      "plan": "cascade labels-sessions --config-dir config/worlds/x2_n2 --executors t1a,t1b,t3a --sessions 150 --turns 6 --dry-run",
+      "cmd": "cascade labels-sessions --config-dir config/worlds/x2_n2 --executors t1a,t1b,t3a --sessions 150 --turns 6 --workers 12 --approve 6b1a642a",
+      "progress": {
+        "table": "session_labels",
+        "group": "executor_id, prefix_executor",
+        "total": 3600
+      },
+      "post": [
+        "cascade switch-matrix --config-dir config/worlds/x2_n2 --executors t1a,t1b,t3a --sessions 150 --turns 6"
+      ]
+    },
+    {
       "name": "n4_x2",
       "what": "N4 length labels on the easy suite, provider B (owner approval 2026-11-01)",
       "approval": "ec439949",
       "db": "runs/x2/cascade.db",
       "plan": "cascade labels-length --config-dir config/worlds/x2 --executors t1a,t1b,t3a",
       "cmd": "cascade labels-length --config-dir config/worlds/x2 --executors t1a,t1b,t3a --workers 12 --approve ec439949",
-      "progress": {"table": "length_labels", "group": "executor_id, length_class", "total": 31560},
-      "post": ["cascade calibrate --config-dir config/worlds/x2",
-               "cascade evaluate-length --config-dir config/worlds/x2"]
+      "progress": {
+        "table": "length_labels",
+        "group": "executor_id, length_class",
+        "total": 31560
+      },
+      "post": [
+        "cascade calibrate --config-dir config/worlds/x2",
+        "cascade evaluate-length --config-dir config/worlds/x2"
+      ]
     },
     {
       "name": "hard_A",
@@ -19,9 +41,15 @@
       "db": "runs/hard_A/cascade.db",
       "plan": "cascade labels --config-dir config/worlds/hard_A --datasets omnimath,olympiadbench,supergpqa,codecontests --splits train,audit,calibration,validation --dry-run",
       "cmd": "cascade labels --config-dir config/worlds/hard_A --datasets omnimath,olympiadbench,supergpqa,codecontests --splits train,audit,calibration,validation --workers 6 --approve ff27cb05",
-      "progress": {"table": "labels", "group": "executor_id, dataset", "total": 10380},
-      "post": ["cascade labels-regrade --dry-run --config-dir config/worlds/hard_A",
-               "cascade verify-labels --dry-run --config-dir config/worlds/hard_A"]
+      "progress": {
+        "table": "labels",
+        "group": "executor_id, dataset",
+        "total": 10380
+      },
+      "post": [
+        "cascade labels-regrade --dry-run --config-dir config/worlds/hard_A",
+        "cascade verify-labels --dry-run --config-dir config/worlds/hard_A"
+      ]
     }
   ]
 }

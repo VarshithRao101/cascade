@@ -1,0 +1,28 @@
+# x2 world (2026-10-10): non-MotAPI ladder on xKiro free models (D-102). List prices in prices.yaml.
+providers:
+  xkiro:
+    kind: openai_compatible
+    base_url: https://api.xkiro.com/v1
+    api_key_env: CASCADE_XKIRO_KEY   # gitignored .env; never stored here
+    extra_key_envs: [CASCADE_XKIRO_KEY_2]   # teammate's account, used with their agreement (owner, 2026-10-16)
+    max_concurrency: 8
+    retries: 6
+    backoff_s: 5
+  local:
+    kind: ollama
+    base_url: http://127.0.0.1:11434
+    max_concurrency: 1
+    retries: 2
+    backoff_s: 2
+tiers:
+  T1:
+    submodels:
+      - {id: t1a, provider: xkiro, model: mistralai/ministral-8b, ctx: 32000, family: mistral}
+      - {id: t1b, provider: xkiro, model: "qwen/qwen3.7-flash:free", ctx: 32000, family: qwen}
+  T2:
+    submodels:
+      - {id: t2a, provider: xkiro, model: mistralai/mistral-large-4-0, ctx: 32000, family: mistral}
+  T3:
+    submodels:
+      - {id: t3a, provider: xkiro, model: "qwen/qwen3.8-max:free", ctx: 32000, family: qwen}
+tiebreak: {id: tb, provider: local, model: "qwen2.5:3b", ctx: 8192, family: qwen, timeout_s: 600}
