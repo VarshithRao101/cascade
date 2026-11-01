@@ -241,6 +241,91 @@ def labels_length(
         rt.close()
 
 
+@app.command(name="labels-sessions")
+def labels_sessions(
+    executors: str = "all",
+    sessions: int = typer.Option(150, help="CoQA sessions from the frozen 'measure' split"),
+    turns: int = typer.Option(6, help="turns per session (first T questions)"),
+    workers: int = 4,
+    approve: str | None = typer.Option(None, help="approval code printed by the dry run"),
+    dry_run: bool = typer.Option(False, "--dry-run", help="only print the cost estimate"),
+    config_dir: str | None = None,
+) -> None:
+    """N2 multi-turn labels on CoQA: own-history runs + one handoff per executor pair (D-126)."""
+    from pathlib import Path
+
+    from certcascade.evalkit.estimate import ApprovalRequired
+    from certcascade.evalkit.sessions import (
+        RAW,
+        collect_session_labels,
+        load_sessions,
+        plan_for,
+        pull_coqa,
+        sample_sessions,
+    )
+    from certcascade.runtime import build_runtime
+
+    if not (Path("data") / RAW).exists():
+        typer.echo(f"pulled {pull_coqa()}")
+    rt = build_runtime(config_dir)
+    try:
+        ex_ids = (list(rt.pipeline.executors) if executors == "all"
+                  else [e.strip() for e in executors.split(",")])
+        ss = sample_sessions(load_sessions("measure"), sessions, turns)
+        typer.echo(plan_for(rt, ss, ex_ids, turns).table())
+        if dry_run:
+            return
+        try:
+            s = collect_session_labels(rt, ss, ex_ids, turns, approve, workers)
+        except ApprovalRequired as e:
+            typer.echo(str(e).splitlines()[0], err=True)
+            raise typer.Exit(2) from None
+        typer.echo(f"run {s.run_id}: done={s.done} skipped={s.skipped} errors={s.errors} "
+                   f"cost=${s.cost_usd:.4f}")
+        if s.quota_exhausted:
+            typer.echo(f"STOPPED: QUOTA EXHAUSTED on key {s.quota_exhausted}; re-run later "
+                       "(finished turns are kept).", err=True)
+        for msg in s.error_samples:
+            typer.echo(f"  error: {msg}", err=True)
+    finally:
+        rt.close()
+
+
+@app.command(name="switch-matrix")
+def switch_matrix_cmd(
+    executors: str = "all",
+    sessions: int = 150,
+    turns: int = 6,
+    config_dir: str | None = None,
+) -> None:
+    """N2: measured handoff drift per executor pair from `labels-sessions` (free, no calls)."""
+    from datetime import UTC, datetime
+    from pathlib import Path
+
+    from certcascade.evalkit.sessions import (
+        format_matrix,
+        load_sessions,
+        sample_sessions,
+        switch_matrix,
+    )
+    from certcascade.runtime import build_runtime
+
+    rt = build_runtime(config_dir)
+    try:
+        ex_ids = (list(rt.pipeline.executors) if executors == "all"
+                  else [e.strip() for e in executors.split(",")])
+        ss = sample_sessions(load_sessions("measure"), sessions, turns)
+        text = format_matrix(switch_matrix(rt, ex_ids, ss, turns),
+                             datetime.now(UTC).strftime("%Y-%m-%d"))
+        out = Path(rt.cfg.settings.runs_dir) / "switch_matrix.md"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(text, encoding="utf-8")
+    finally:
+        rt.close()
+    typer.echo(text)
+    typer.echo(f"saved: {out}")
+
+
 @app.command(name="verify-labels")
 def verify_labels(
     splits: str = "train,audit,calibration,validation",

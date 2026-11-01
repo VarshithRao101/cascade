@@ -120,3 +120,12 @@ CREATE TABLE IF NOT EXISTS answer_certs (
   query_text TEXT, status TEXT DEFAULT 'valid', revoked_at TEXT, reason TEXT,
   corrected_by TEXT);
 CREATE INDEX IF NOT EXISTS answer_certs_cell ON answer_certs(cell_id, epoch, ts);
+
+-- N2 multi-turn labels (D-126): one row per answered turn. prefix_executor is who wrote the
+-- history the answer was given with (= executor_id for its own session; another executor for a
+-- switch probe), so the switch matrix compares the same turn with and without a handoff.
+CREATE TABLE IF NOT EXISTS session_labels (
+  session_id TEXT, executor_id TEXT, turn INT, prefix_executor TEXT, prompt_hash TEXT,
+  text TEXT, correct INT, tokens_in INT, tokens_out INT, cost_usd REAL, latency_ms REAL,
+  run_id TEXT, ts TEXT,
+  PRIMARY KEY (session_id, executor_id, turn, prefix_executor, prompt_hash));

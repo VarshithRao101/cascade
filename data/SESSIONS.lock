@@ -1,0 +1,13 @@
+{
+  "hashes": {
+    "measure": "08a6ac5cbfb325b6",
+    "test": "2d073e186df3388f"
+  },
+  "n": 500,
+  "seed": 20261101,
+  "sizes": {
+    "measure": 300,
+    "test": 200
+  },
+  "source": "stanfordnlp/coqa validation"
+}
