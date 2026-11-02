@@ -8,7 +8,8 @@ t3a             factual       300    150646     19800      0.4201
 TOTAL                        3600   1807755    237600      1.8110
 ESTIMATE (assumed output lengths, +10% margin); prices motapis-a42d372c-2026-10-02; paid=True
 Approval code for this exact plan: 6b1a642a
-[cascade] key CASCADE_XKIRO_KEY_2 resting 1 min: kept refusing at 1 parallel call: litellm.RateLimitError: RateLimitError: OpenAIException - Rate limit exceeded (ip, min). Retry after 18s.
+[cascade] key CASCADE_XKIRO_KEY resting 1 min: kept refusing at 1 parallel call: litellm.RateLimitError: RateLimitError: OpenAIException - Rate limit exceeded (ip, min). Retry after 22s.
+[cascade] key CASCADE_XKIRO_KEY_2 resting 1 min: kept refusing at 1 parallel call: litellm.RateLimitError: RateLimitError: OpenAIException - Rate limit exceeded (ip, min). Retry after 15s.
 
 [1;31mGive Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new[0m
 
@@ -102,111 +103,5 @@ Approval code for this exact plan: 6b1a642a
 
 [1;31mGive Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new[0m
 
-
-[1;31mGive Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new[0m
-
-
-[1;31mGive Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new[0m
-
-
-[1;31mGive Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new[0m
-
-
-[1;31mGive Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new[0m
-
-
-[1;31mGive Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new[0m
-
-
-[1;31mGive Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new[0m
-
-
-[1;31mGive Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new[0m
-
-
-[1;31mGive Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new[0m
-
-
-[1;31mGive Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new[0m
-
-
-[1;31mGive Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new[0m
-
-
-[1;31mGive Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new[0m
-
-
-[1;31mGive Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new[0m
-
-
-[1;31mGive Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new[0m
-
-
-[1;31mGive Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new[0m
-
-
-[1;31mGive Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new[0m
-
-
-[1;31mGive Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new[0m
-
-
-[1;31mGive Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new[0m
-
-
-[1;31mGive Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new[0m
-
-
-[1;31mGive Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new[0m
-
-
-[1;31mGive Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new[0m[cascade] key CASCADE_XKIRO_KEY resting 1 min: kept refusing at 1 parallel call: litellm.RateLimitError: RateLimitError: OpenAIException - Rate limit exceeded (ip, min). Retry after 10s.
-[cascade] key CASCADE_XKIRO_KEY_2 resting 1 min: kept refusing at 1 parallel call: litellm.RateLimitError: RateLimitError: OpenAIException - Rate limit exceeded (ip, min). Retry after 9s.
-[cascade] key CASCADE_XKIRO_KEY_2 resting 1 min: kept refusing at 1 parallel call: litellm.RateLimitError: RateLimitError: OpenAIException - Rate limit exceeded (ip, min). Retry after 9s.
-[cascade] key CASCADE_XKIRO_KEY_2 resting 1 min: kept refusing at 1 parallel call: litellm.RateLimitError: RateLimitError: OpenAIException - Rate limit exceeded (ip, min). Retry after 8s.
-
-
-
-[1;31mGive Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new[0m
-
-
-[1;31mGive Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new[0m
-
-
-[1;31mGive Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new[0m
-
-
-[1;31mGive Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new[0m
-
-
-[1;31mGive Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new[0m
-
-
-[1;31mGive Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new[0m
-
-
-[1;31mGive Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new[0m
-
-
-[1;31mGive Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new[0m
-
-
-[1;31mGive Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new[0m
-
-
-[1;31mGive Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new[0m
-
-
-[1;31mGive Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new[0m
-
-
-[1;31mGive Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new[0m
-
-
-[1;31mGive Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new[0m
-
-
-[1;31mGive Feedback / Get Help: https://github.com/BerriAI/litellm/issues/new[0m
-
-run run_20261102T060059Z_fe9c74: done=299 skipped=0 errors=12 cost=$0.1479
+run run_20261102T155044Z_a8d5c9: done=157 skipped=299 errors=12 cost=$0.0854
 STOPPED: QUOTA EXHAUSTED on key unknown key; re-run later (finished turns are kept).
