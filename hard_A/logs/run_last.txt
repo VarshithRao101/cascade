@@ -1,0 +1,24 @@
+submodel        task        calls    tok_in   tok_out         USD
+t1a             code_hard     378    234381   1039500      0.1619
+t1a             math_hard    1174    169871   3874200      0.5543
+t1a             mc_hard      1043    273291   1376760      0.2119
+t1b             code_hard     378    234381   1039500      0.6589
+t1b             math_hard    1174    169871   3874200      2.3500
+t1b             mc_hard      1043    273291   1376760      0.8670
+t2a             code_hard     378    234381   1039500      2.1962
+t2a             math_hard    1174    169871   3874200      7.8333
+t2a             mc_hard      1043    273291   1376760      2.8902
+t3a             code_hard     378    234381   1039500     16.2956
+t3a             math_hard    1174    169871   3874200     58.6226
+t3a             mc_hard      1043    273291   1376760     21.4713
+TOTAL                       10380   2710172  25161840    114.1132
+ESTIMATE (assumed output lengths, +10% margin); prices motapis-a42d372c-2026-10-02; paid=True
+Approval code for this exact plan: ff27cb05
+run run_20261103T053140Z_69996b: done=0 skipped=0 errors=6 cost=$0.0000
+STOPPED: QUOTA EXHAUSTED on key unknown key; 10374 jobs not started. Put a new key in .env / keyring, point api_key_env at it, and re-run the same command (finished labels are kept).
+  error: all keys of provider https://motapis.com/v1 are retired for today (CASCADE_AGGREGATOR_KEY_14, CASCADE_AGGREGATOR_KEY_18, CASCADE_AGGREGATOR_KEY_19): add a new key
+  error: all keys of provider https://motapis.com/v1 are retired for today (CASCADE_AGGREGATOR_KEY_14, CASCADE_AGGREGATOR_KEY_18, CASCADE_AGGREGATOR_KEY_19): add a new key
+  error: all keys of provider https://motapis.com/v1 are retired for today (CASCADE_AGGREGATOR_KEY_14, CASCADE_AGGREGATOR_KEY_18, CASCADE_AGGREGATOR_KEY_19): add a new key
+  error: all keys of provider https://motapis.com/v1 are retired for today (CASCADE_AGGREGATOR_KEY_14, CASCADE_AGGREGATOR_KEY_18, CASCADE_AGGREGATOR_KEY_19): add a new key
+  error: all keys of provider https://motapis.com/v1 are retired for today (CASCADE_AGGREGATOR_KEY_14, CASCADE_AGGREGATOR_KEY_18, CASCADE_AGGREGATOR_KEY_19): add a new key
+  error: all keys of provider https://motapis.com/v1 are retired for today (CASCADE_AGGREGATOR_KEY_14, CASCADE_AGGREGATOR_KEY_18, CASCADE_AGGREGATOR_KEY_19): add a new key
