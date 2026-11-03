@@ -6,12 +6,14 @@
 name: cloud-queue
 
 on:
-  schedule:
-    - cron: "17 */6 * * *"   # backup restart; normal chaining is the self-dispatch below
+  # PAUSED 2026-11-03 by the owner (D-127): schedule and push triggers off, manual runs still
+  # work. To resume, uncomment these lines.
+  # schedule:
+  #   - cron: "17 */6 * * *"   # backup restart; normal chaining is the self-dispatch below
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: [cloud/queue.json, .github/workflows/cloud-queue.yml]
+  # push:
+  #   branches: [main]
+  #   paths: [cloud/queue.json, .github/workflows/cloud-queue.yml]
 
 concurrency:
   group: cloud-queue

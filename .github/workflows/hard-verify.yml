@@ -8,12 +8,14 @@
 name: hard-verify
 
 on:
-  schedule:
-    - cron: "37 * * * *"
+  # PAUSED 2026-11-03 by the owner (D-127): schedule and push triggers off, manual runs still
+  # work. To resume, uncomment these lines.
+  # schedule:
+  #   - cron: "37 * * * *"
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: [.github/workflows/hard-verify.yml]
+  # push:
+  #   branches: [main]
+  #   paths: [.github/workflows/hard-verify.yml]
 
 concurrency:
   group: hard-verify

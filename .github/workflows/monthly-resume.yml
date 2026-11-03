@@ -2,8 +2,10 @@
 name: monthly-resume
 
 on:
-  schedule:
-    - cron: "10 0 1 * *"
+  # PAUSED 2026-11-03 by the owner (D-127): would re-enable the paused queue on the 1st.
+  # To resume, uncomment these lines.
+  # schedule:
+  #   - cron: "10 0 1 * *"
   workflow_dispatch:
 
 permissions:

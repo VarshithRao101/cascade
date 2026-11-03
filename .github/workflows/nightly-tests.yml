@@ -7,14 +7,16 @@
 name: nightly-tests
 
 on:
-  schedule:
-    - cron: "30 20 * * 6"   # Linux, weekly (Saturday 20:30 UTC = Sunday 02:00 IST)
-    - cron: "45 20 1 * *"   # Windows, monthly
+  # PAUSED 2026-11-03 by the owner (D-127): schedule and push triggers off, manual runs still
+  # work. To resume, uncomment these lines.
+  # schedule:
+  #   - cron: "30 20 * * 6"   # Linux, weekly (Saturday 20:30 UTC = Sunday 02:00 IST)
+  #   - cron: "45 20 1 * *"   # Windows, monthly
   workflow_dispatch:
-  push:
-    branches: [main]
-    paths: [src/**, tests/**, eval/**, pyproject.toml, scripts/cloud_test_chain.sh,
-            .github/workflows/nightly-tests.yml]
+  # push:
+  #   branches: [main]
+  #   paths: [src/**, tests/**, eval/**, pyproject.toml, scripts/cloud_test_chain.sh,
+  #           .github/workflows/nightly-tests.yml]
 
 concurrency:
   group: nightly-tests-${{ github.event.schedule || github.ref }}
