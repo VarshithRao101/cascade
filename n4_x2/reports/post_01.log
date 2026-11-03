@@ -1,0 +1,75 @@
+[31m╭─[0m[31m────────────────────[0m[31m [0m[1;31mTraceback [0m[1;2;31m(most recent call last)[0m[31m [0m[31m─────────────────────[0m[31m─╮[0m
+[31m│[0m [2m/home/runner/work/cascade/cascade/src/certcascade/cli/[0m[1mmain.py[0m:434 in         [31m│[0m
+[31m│[0m calibrate                                                                    [31m│[0m
+[31m│[0m                                                                              [31m│[0m
+[31m│[0m   [2m 431 [0m[2m│   [0m                                                                  [31m│[0m
+[31m│[0m   [2m 432 [0m[2m│   [0mrt = build_runtime(config_dir)                                    [31m│[0m
+[31m│[0m   [2m 433 [0m[2m│   [0m[94mtry[0m:                                                              [31m│[0m
+[31m│[0m [31m❱ [0m 434 [2m│   │   [0mr = run_calibration(rt, epsilon, delta, guarantee, margin)    [31m│[0m
+[31m│[0m   [2m 435 [0m[2m│   [0m[94mfinally[0m:                                                          [31m│[0m
+[31m│[0m   [2m 436 [0m[2m│   │   [0m[1;4mrt.close()[0m                                                    [31m│[0m
+[31m│[0m   [2m 437 [0m[2m│   [0mp = r.policy                                                      [31m│[0m
+[31m│[0m                                                                              [31m│[0m
+[31m│[0m [2m/home/runner/work/cascade/cascade/src/certcascade/evalkit/[0m[1mcalibrate_run.py[0m:1 [31m│[0m
+[31m│[0m 13 in run_calibration                                                        [31m│[0m
+[31m│[0m                                                                              [31m│[0m
+[31m│[0m   [2m110 [0m[2m│   [0mcal = load_matrix(rt.db, [[33m"[0m[33mcalibration[0m[33m"[0m], executors)               [31m│[0m
+[31m│[0m   [2m111 [0m[2m│   [0m[94mif[0m [95mnot[0m train [95mor[0m [95mnot[0m cal:                                           [31m│[0m
+[31m│[0m   [2m112 [0m[2m│   │   [0m[94mraise[0m [96mRuntimeError[0m([33m"[0m[33mno labels for train/calibration; run [0m      [31m│[0m
+[31m│[0m       [33m`cascade labels` first[0m[33m"[0m)                                               [31m│[0m
+[31m│[0m [31m❱ [0m113 [2m│   [0m[1;4mest.fit([x.item.question [0m[1;4;94mfor[0m[1;4m x [0m[1;4;95min[0m[1;4m train],[0m                          [31m│[0m
+[31m│[0m   [2m114 [0m[2m│   │   │   [0m[1;4m[ordinal_target([x.correct[e] [0m[1;4;94mfor[0m[1;4m e [0m[1;4;95min[0m[1;4m executors]) [0m[1;4;94mfor[0m[1;4m x [0m  [31m│[0m
+[31m│[0m       [1;4;95min[0m[1;4m train],[0m                                                             [31m│[0m
+[31m│[0m   [2m115 [0m[2m│   │   │   [0m[1;4m[x.task_type [0m[1;4;94mfor[0m[1;4m x [0m[1;4;95min[0m[1;4m train], k=[0m[1;4;96mlen[0m[1;4m(executors))[0m            [31m│[0m
+[31m│[0m   [2m116 [0m[2m│   [0mtr_pts, cal_pts = to_points(est, train), to_points(est, cal)       [31m│[0m
+[31m│[0m                                                                              [31m│[0m
+[31m│[0m [2m/home/runner/work/cascade/cascade/src/certcascade/estimator/[0m[1mmodel.py[0m:85 in   [31m│[0m
+[31m│[0m fit                                                                          [31m│[0m
+[31m│[0m                                                                              [31m│[0m
+[31m│[0m   [2m 82 [0m[2m│   │   [0m[94mfrom[0m[90m [0m[4;96msklearn[0m[4;96m.[0m[4;96mlinear_model[0m[90m [0m[94mimport[0m LogisticRegression, Ridge     [31m│[0m
+[31m│[0m   [2m 83 [0m[2m│   │   [0m                                                               [31m│[0m
+[31m│[0m   [2m 84 [0m[2m│   │   [0mt0 = time.time()                                               [31m│[0m
+[31m│[0m [31m❱ [0m 85 [2m│   │   [0mx = [1;4;96mself[0m[1;4m.featurizer.transform(texts)[0m                           [31m│[0m
+[31m│[0m   [2m 86 [0m[2m│   │   [0my = np.asarray(targets, dtype=np.float32)                      [31m│[0m
+[31m│[0m   [2m 87 [0m[2m│   │   [0mrng = np.random.default_rng(SEED)                              [31m│[0m
+[31m│[0m   [2m 88 [0m[2m│   │   [0m[96mself[0m.k = k                                                     [31m│[0m
+[31m│[0m                                                                              [31m│[0m
+[31m│[0m [2m/home/runner/work/cascade/cascade/src/certcascade/estimator/[0m[1mfeatures.py[0m:74   [31m│[0m
+[31m│[0m in transform                                                                 [31m│[0m
+[31m│[0m                                                                              [31m│[0m
+[31m│[0m   [2m71 [0m[2m│   │   │   [0m[96mself[0m._dirty = [94mFalse[0m                                         [31m│[0m
+[31m│[0m   [2m72 [0m[2m│   [0m                                                                    [31m│[0m
+[31m│[0m   [2m73 [0m[2m│   [0m[94mdef[0m[90m [0m[92mtransform[0m([96mself[0m, texts: [96mlist[0m[[96mstr[0m]) -> np.ndarray:                [31m│[0m
+[31m│[0m [31m❱ [0m74 [2m│   │   [0memb = [1;4;96mself[0m[1;4m.embed(texts)[0m                                         [31m│[0m
+[31m│[0m   [2m75 [0m[2m│   │   [0mhand = np.stack([handcrafted(t) [94mfor[0m t [95min[0m texts])                [31m│[0m
+[31m│[0m   [2m76 [0m[2m│   │   [0m[94mreturn[0m np.hstack([emb, hand])                                   [31m│[0m
+[31m│[0m   [2m77 [0m                                                                        [31m│[0m
+[31m│[0m                                                                              [31m│[0m
+[31m│[0m [2m/home/runner/work/cascade/cascade/src/certcascade/estimator/[0m[1mfeatures.py[0m:59   [31m│[0m
+[31m│[0m in embed                                                                     [31m│[0m
+[31m│[0m                                                                              [31m│[0m
+[31m│[0m   [2m56 [0m[2m│   │   [0mkeys = [sha(t, [94m24[0m) [94mfor[0m t [95min[0m texts]                              [31m│[0m
+[31m│[0m   [2m57 [0m[2m│   │   [0mtodo = [(k, t) [94mfor[0m k, t [95min[0m [96mzip[0m(keys, texts, strict=[94mTrue[0m) [94mif[0m k   [31m│[0m
+[31m│[0m      [95mnot[0m [95min[0m [96mself[0m._cache]                                                     [31m│[0m
+[31m│[0m   [2m58 [0m[2m│   │   [0m[94mif[0m todo:                                                        [31m│[0m
+[31m│[0m [31m❱ [0m59 [2m│   │   │   [0mvecs = [1;4m_embedder()[0m.encode([t [94mfor[0m _, t [95min[0m todo],             [31m│[0m
+[31m│[0m      batch_size=[94m32[0m,                                                          [31m│[0m
+[31m│[0m   [2m60 [0m[2m│   │   │   │   │   │   │   │   │     [0mnormalize_embeddings=[94mTrue[0m,        [31m│[0m
+[31m│[0m      show_progress_bar=[94mFalse[0m)                                                [31m│[0m
+[31m│[0m   [2m61 [0m[2m│   │   │   [0m[94mfor[0m (k, _), v [95min[0m [96mzip[0m(todo, vecs, strict=[94mTrue[0m):              [31m│[0m
+[31m│[0m   [2m62 [0m[2m│   │   │   │   [0m[96mself[0m._cache[k] = np.asarray(v, dtype=np.float32)        [31m│[0m
+[31m│[0m                                                                              [31m│[0m
+[31m│[0m [2m/home/runner/work/cascade/cascade/src/certcascade/estimator/[0m[1mfeatures.py[0m:27   [31m│[0m
+[31m│[0m in _embedder                                                                 [31m│[0m
+[31m│[0m                                                                              [31m│[0m
+[31m│[0m   [2m24 [0m[2m│   [0m[94mglobal[0m _model                                                       [31m│[0m
+[31m│[0m   [2m25 [0m[2m│   [0m[94mwith[0m _lock:                                                         [31m│[0m
+[31m│[0m   [2m26 [0m[2m│   │   [0m[94mif[0m _model [95mis[0m [94mNone[0m:                                              [31m│[0m
+[31m│[0m [31m❱ [0m27 [2m│   │   │   [0m[1;4;94mfrom[0m[1;4;90m [0m[1;4;96msentence_transformers[0m[1;4;90m [0m[1;4;94mimport[0m[1;4m SentenceTransformer[0m       [31m│[0m
+[31m│[0m   [2m28 [0m[2m│   │   │   [0m                                                            [31m│[0m
+[31m│[0m   [2m29 [0m[2m│   │   │   [0m[94mtry[0m:  [2m# cached copy first: avoids slow Hub round-trips on [0m  [31m│[0m
+[31m│[0m      [2mevery start[0m                                                             [31m│[0m
+[31m│[0m   [2m30 [0m[2m│   │   │   │   [0m_model = SentenceTransformer(EMBED_MODEL, device=[33m"[0m[33mcpu[0m[33m"[0m, [31m│[0m
+[31m│[0m      local_files_only=[94mTrue[0m)                                                  [31m│[0m
+[31m╰──────────────────────────────────────────────────────────────────────────────╯[0m
+[1;91mModuleNotFoundError: [0mNo module named [32m'sentence_transformers'[0m

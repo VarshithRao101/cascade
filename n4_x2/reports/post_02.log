@@ -1,0 +1,43 @@
+[31m╭─[0m[31m────────────────────[0m[31m [0m[1;31mTraceback [0m[1;2;31m(most recent call last)[0m[31m [0m[31m─────────────────────[0m[31m─╮[0m
+[31m│[0m [2m/home/runner/work/cascade/cascade/src/certcascade/cli/[0m[1mmain.py[0m:978 in         [31m│[0m
+[31m│[0m evaluate_length_cmd                                                          [31m│[0m
+[31m│[0m                                                                              [31m│[0m
+[31m│[0m   [2m 975 [0m[2m│   [0m[94mtry[0m:                                                              [31m│[0m
+[31m│[0m   [2m 976 [0m[2m│   │   [0mart = Path(rt.cfg.settings.artifacts_dir)                     [31m│[0m
+[31m│[0m   [2m 977 [0m[2m│   │   [0mfeat = Featurizer(art / [33m"[0m[33membeddings_cache.npz[0m[33m"[0m)               [31m│[0m
+[31m│[0m [31m❱ [0m 978 [2m│   │   [0mest = DifficultyEstimator.load(art / [33m"[0m[33mestimator.joblib[0m[33m"[0m,      [31m│[0m
+[31m│[0m        feat)                                                                 [31m│[0m
+[31m│[0m   [2m 979 [0m[2m│   │   [0mpol = CalibratedPolicy.load(art / [33m"[0m[33mpolicy.json[0m[33m"[0m)              [31m│[0m
+[31m│[0m   [2m 980 [0m[2m│   │   [0m[94mtry[0m:                                                          [31m│[0m
+[31m│[0m   [2m 981 [0m[2m│   │   │   [0mrep = evaluate_length(rt, est, pol, resplits)             [31m│[0m
+[31m│[0m                                                                              [31m│[0m
+[31m│[0m [2m/home/runner/work/cascade/cascade/src/certcascade/estimator/[0m[1mmodel.py[0m:193 in  [31m│[0m
+[31m│[0m load                                                                         [31m│[0m
+[31m│[0m                                                                              [31m│[0m
+[31m│[0m   [2m190 [0m[2m│   [0m                                                                   [31m│[0m
+[31m│[0m   [2m191 [0m[2m│   [0m[1;95m@classmethod[0m                                                       [31m│[0m
+[31m│[0m   [2m192 [0m[2m│   [0m[94mdef[0m[90m [0m[92mload[0m([96mcls[0m, path: [96mstr[0m | Path, featurizer: Featurizer | [94mNone[0m =    [31m│[0m
+[31m│[0m       [94mNone[0m) -> DifficultyEstimator:                                          [31m│[0m
+[31m│[0m [31m❱ [0m193 [2m│   │   [0md = [1;4mjoblib.load(path)[0m                                          [31m│[0m
+[31m│[0m   [2m194 [0m[2m│   │   [0mest = [96mcls[0m(featurizer)                                          [31m│[0m
+[31m│[0m   [2m195 [0m[2m│   │   [0mest.regs, est.task_clf, est.task_types = d[[33m"[0m[33mregs[0m[33m"[0m],            [31m│[0m
+[31m│[0m       d[[33m"[0m[33mtask_clf[0m[33m"[0m], d[[33m"[0m[33mtask_types[0m[33m"[0m]                                         [31m│[0m
+[31m│[0m   [2m196 [0m[2m│   │   [0mest.k, est.version, est.resid_scale = d[[33m"[0m[33mk[0m[33m"[0m], d[[33m"[0m[33mversion[0m[33m"[0m],    [31m│[0m
+[31m│[0m       d[[33m"[0m[33mresid_scale[0m[33m"[0m]                                                       [31m│[0m
+[31m│[0m                                                                              [31m│[0m
+[31m│[0m [2m/opt/hostedtoolcache/Python/3.13.17/x64/lib/python3.13/site-packages/joblib/[0m [31m│[0m
+[31m│[0m [1mnumpy_pickle.py[0m:741 in load                                                  [31m│[0m
+[31m│[0m                                                                              [31m│[0m
+[31m│[0m   [2m738 [0m[2m│   │   [0m[94mwith[0m _validate_fileobject_and_memmap(fobj, filename,           [31m│[0m
+[31m│[0m       mmap_mode) [94mas[0m (fobj, _):                                               [31m│[0m
+[31m│[0m   [2m739 [0m[2m│   │   │   [0mobj = _unpickle(fobj,                                      [31m│[0m
+[31m│[0m       ensure_native_byte_order=ensure_native_byte_order)                     [31m│[0m
+[31m│[0m   [2m740 [0m[2m│   [0m[94melse[0m:                                                              [31m│[0m
+[31m│[0m [31m❱ [0m741 [2m│   │   [0m[94mwith[0m [1;4;96mopen[0m[1;4m(filename, [0m[1;4;33m"[0m[1;4;33mrb[0m[1;4;33m"[0m[1;4m)[0m [94mas[0m f:                                [31m│[0m
+[31m│[0m   [2m742 [0m[2m│   │   │   [0m[94mwith[0m _validate_fileobject_and_memmap(f, filename,          [31m│[0m
+[31m│[0m       mmap_mode) [94mas[0m (                                                        [31m│[0m
+[31m│[0m   [2m743 [0m[2m│   │   │   │   [0mfobj,                                                  [31m│[0m
+[31m│[0m   [2m744 [0m[2m│   │   │   │   [0mvalidated_mmap_mode,                                   [31m│[0m
+[31m╰──────────────────────────────────────────────────────────────────────────────╯[0m
+[1;91mFileNotFoundError: [0m[1m[[0mErrno [1;36m2[0m[1m][0m No such file or directory: 
+[32m'runs/x2/artifacts/estimator.joblib'[0m
