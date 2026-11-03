@@ -8,10 +8,11 @@
 name: hard-verify
 
 on:
-  # Resumed 2026-11-03 by the owner (D-128). Every 3 h, not hourly: while the xKiro daily quota
-  # is used up each retry costs ~5 free minutes and the quota resets once a day.
-  schedule:
-    - cron: "37 */3 * * *"
+  # PAUSED 2026-11-03 by the owner (D-130): schedule off and PAUSED=1 below, so a run (manual or
+  # pushed) only cancels a running one and stops at its gate. To resume: PAUSED: "0" and
+  # uncomment the schedule (every 3 h, D-128).
+  # schedule:
+  #   - cron: "37 */3 * * *"
   workflow_dispatch:
   push:
     branches: [main]
@@ -31,6 +32,7 @@ env:
   CFG: config/worlds/hard_B
   WORKERS: 12
   WORK_MINUTES: 320
+  PAUSED: "1"  # D-130
 
 jobs:
   verify:
@@ -57,7 +59,10 @@ jobs:
           labels=$(cat _data/STATE 2>/dev/null || echo missing)
           vstate=$(cat _data/VERIFY_STATE 2>/dev/null || echo verify)
           left=$(python3 scripts/actions_budget.py remaining --file _budget/BUDGET.json)
-          if [ "$left" -lt 45 ]; then  # D-127: long runs count against the free budget too
+          if [ "$PAUSED" = "1" ]; then
+            echo "Paused by the owner (D-130); a running run was cancelled by this one." >> "$GITHUB_STEP_SUMMARY"
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          elif [ "$left" -lt 45 ]; then  # D-127: long runs count against the free budget too
             echo "Monthly free budget used up ($left min left): waiting for next month." >> "$GITHUB_STEP_SUMMARY"
             echo "go=false" >> "$GITHUB_OUTPUT"
           elif [ "$vstate" = "done" ] || [ "$vstate" = "chain_failed" ]; then
