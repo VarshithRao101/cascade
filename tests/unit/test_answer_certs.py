@@ -2,6 +2,9 @@
 
 import shutil
 import time
+from pathlib import Path
+
+import pytest
 
 from certcascade.certificate import answer_cert
 from certcascade.core.types import Message, Overrides, TaskRequest
@@ -56,6 +59,8 @@ def test_revocation_propagates_through_the_dependency_dag_only(tmp_path):
     assert "depends on a revoked answer" in answer_cert.status(db, c)["reason"]
 
 
+@pytest.mark.skipif(not Path("runs/mockcheck/cascade.db").exists(),
+                    reason="mock world runs/mockcheck not present (fresh checkout)")
 def test_pipeline_issues_certs_and_registry_revocation_recalls_them(tmp_path):
     db = tmp_path / "mock.db"
     shutil.copy("runs/mockcheck/cascade.db", db)

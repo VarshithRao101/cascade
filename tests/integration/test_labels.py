@@ -76,6 +76,45 @@ def test_paid_plan_requires_approval(tmp_path):
         rt.close()
 
 
+def test_judge_plan_code_survives_resume(tmp_path):
+    """D-127: a partly finished judge run keeps its approval code, so a cloud resume passes
+    its plan check; with nothing paid left, no approval is needed."""
+    from certcascade.evalkit.prompts import TEMPLATE_HASH
+    from certcascade.evalkit.verifier_labels import collect_verifier_labels
+
+    d = tmp_path / "c"
+    shutil.copytree(templates_dir(), d)
+    m = yaml.safe_load((d / "models.yaml").read_text())
+    m["providers"]["agg"] = {"kind": "openai_compatible", "base_url": "http://127.0.0.1:9/v1"}
+    (d / "models.yaml").write_text(yaml.safe_dump(m))
+    v = yaml.safe_load((d / "verifiers.yaml").read_text())
+    v["verifiers"].append({"id": "judge-x", "kind": "judge", "provider": "agg", "model": "j"})
+    (d / "verifiers.yaml").write_text(yaml.safe_dump(v))
+    p = yaml.safe_load((d / "prices.yaml").read_text())
+    p["models"]["judge-x"] = {"input_per_mtok": 1.0, "output_per_mtok": 2.0}
+    (d / "prices.yaml").write_text(yaml.safe_dump(p))
+    rt = build_runtime(d, db_path=str(tmp_path / "j.db"), runs_dir=str(tmp_path / "r"))
+    try:
+        items = _items()
+        collect_labels(rt, items, EXECS)
+        plan = (rt, ["train", "calibration"], ["judge-x"])
+        est, _ = collect_verifier_labels(*plan, items=items, dry_run=True)
+        assert est.paid and est.left_calls == est.total_calls == 123
+        row = "(?,?,'judge-x',?,1,1,0,0,0,0,'r','t')"
+        rt.db.execute(f"INSERT INTO verifier_labels VALUES {row}", ("n0", "mock-small",
+                                                                   TEMPLATE_HASH))
+        est2, _ = collect_verifier_labels(*plan, items=items, dry_run=True)
+        assert est2.approval_code == est.approval_code and est2.left_calls == 122
+        with pytest.raises(ApprovalRequired, match=est.approval_code):
+            collect_verifier_labels(*plan, items=items)
+        rt.db.execute("INSERT OR REPLACE INTO verifier_labels SELECT item_id, executor_id, "
+                      "'judge-x', prompt_hash, 1, 1, 0, 0, 0, 0, 'r', 't' FROM labels")
+        _, s = collect_verifier_labels(*plan, items=items)  # all done: free, no approval
+        assert s.done == 0 and s.skipped_existing == 123
+    finally:
+        rt.close()
+
+
 def test_verifier_labels_mock_world(rt):
     from certcascade.evalkit.verifier_labels import collect_verifier_labels
 

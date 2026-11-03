@@ -1,11 +1,17 @@
 """Regression tests for the hardcore-test findings (2026-10-07, D-098)."""
 
+from pathlib import Path
+
 import pytest
 from fastapi.testclient import TestClient
 
 from certcascade.executors.sandbox import run_python
 from certcascade.runtime import build_runtime
 from certcascade.server.app import create_app
+
+MOCK = Path("runs/mockcheck/cascade.db")  # gitignored world; the cloud copies it in (D-123)
+NO_MOCK = "mock world runs/mockcheck not present (fresh checkout)"
+needs_mock = pytest.mark.skipif(not MOCK.exists(), reason=NO_MOCK)
 
 
 def _blocked(code: str) -> str:
@@ -46,6 +52,8 @@ def test_sandbox_still_runs_normal_code():
 def client(tmp_path_factory):
     import shutil
 
+    if not MOCK.exists():
+        pytest.skip(NO_MOCK)
     db = tmp_path_factory.mktemp("hc") / "mock.db"
     shutil.copy("runs/mockcheck/cascade.db", db)
     rt = build_runtime("runs/mockcheck/config", db_path=str(db), runs_dir=str(db.parent))
@@ -133,6 +141,7 @@ def test_open_ended_requests_are_fallback_not_certified():
     assert prefilter("Write a Python function add(a, b) that returns a + b.").rule is None
 
 
+@needs_mock
 def test_live_traffic_mix_monitor_revokes_on_drift(tmp_path):
     """D-101 end to end on the mock world: the hardest items only -> drift -> cells revoked."""
     import shutil
@@ -158,6 +167,7 @@ def test_live_traffic_mix_monitor_revokes_on_drift(tmp_path):
     assert "traffic-mix" in kinds
 
 
+@needs_mock
 def test_live_traffic_mix_monitor_quiet_on_normal_traffic(tmp_path):
     import random
     import shutil

@@ -43,6 +43,8 @@ class Estimate:
     price_version: str = ""
     paid: bool = False
     approval_code: str = ""
+    left_calls: int | None = None  # resumable plans: calls not yet made (finished ones skip)
+    left_usd: float = 0.0
 
     def table(self) -> str:
         lines = [f"{'submodel':<16}{'task':<10}{'calls':>7}{'tok_in':>10}{'tok_out':>10}"
@@ -54,6 +56,9 @@ class Estimate:
                      f"{self.total_usd:>12.4f}")
         lines.append(f"ESTIMATE (assumed output lengths, +{CONTINUATION_MARGIN - 1:.0%} margin); "
                      f"prices {self.price_version}; paid={self.paid}")
+        if self.left_calls is not None:
+            lines.append(f"Still to run: {self.left_calls} calls, ${self.left_usd:.4f} "
+                         f"(finished calls are skipped)")
         if self.paid:
             lines.append(f"Approval code for this exact plan: {self.approval_code}")
         return "\n".join(lines)

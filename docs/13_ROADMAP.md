@@ -1,6 +1,6 @@
 # 13 — Roadmap
 
-**Current position: P7 (integration hardening) COMPLETE (2026-10-03): MCP server, all UI screens, packaging 0.1.0 with a fresh-venv install test, doctor. Real label collection waits for the owner's approval code (pilot `9887b389`, full `5313727b`). P8 (Stage B: lab GPU, local models, energy) waits for "next" and the lab GPU details (Q10).**
+**Current position (2026-11-03): P0-P7 COMPLETE; real-label results final on two providers (D-096, D-116), frozen tests done (D-114, D-116), real model swap recertified (D-115); hard-suite labels done on provider B (D-124); N2 switch matrix measured (D-126). Open: hard_B judge + evaluation, N4 length labels (60%), hard_A labels; all cloud jobs paused by the owner (D-127). P8 (Stage B: lab GPU, local models, energy) waits for the lab GPU details (Q10).**
 
 Workflow (D-022): parts → test each part → end-of-phase check → wait for "next".
 

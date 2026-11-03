@@ -40,18 +40,26 @@ jobs:
       CASCADE_XKIRO_KEY_2: ${{ secrets.CASCADE_XKIRO_KEY_2 }}
       GH_TOKEN: ${{ github.token }}
     steps:
+      - name: Start clock
+        run: echo "T0=$(date +%s)" >> "$GITHUB_ENV"
       - uses: actions/checkout@v4
       - uses: actions/checkout@v4
         with:
           ref: data-hard-b
           path: _data
+      - uses: actions/checkout@v4
+        with: {ref: data-budget, path: _budget}
 
-      - name: Check state and key
+      - name: Check state, key and budget
         id: gate
         run: |
           labels=$(cat _data/STATE 2>/dev/null || echo missing)
           vstate=$(cat _data/VERIFY_STATE 2>/dev/null || echo verify)
-          if [ "$vstate" = "done" ] || [ "$vstate" = "chain_failed" ]; then
+          left=$(python3 scripts/actions_budget.py remaining --file _budget/BUDGET.json)
+          if [ "$left" -lt 45 ]; then  # D-127: long runs count against the free budget too
+            echo "Monthly free budget used up ($left min left): waiting for next month." >> "$GITHUB_STEP_SUMMARY"
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          elif [ "$vstate" = "done" ] || [ "$vstate" = "chain_failed" ]; then
             { echo "Verifier run finished (VERIFY_STATE=$vstate)."; echo; cat _data/VERIFY_PROGRESS.md; } >> "$GITHUB_STEP_SUMMARY"
             gh workflow disable hard-verify.yml || true
             echo "go=false" >> "$GITHUB_OUTPUT"
@@ -106,9 +114,11 @@ jobs:
           done_n=$(echo "$line" | sed -nE 's/.* done=([0-9]+).*/\1/p')
           errs=$(echo "$line" | sed -nE 's/.* errors=([0-9]+).*/\1/p')
           # finished = the command ran to its end; complete = nothing failed, or a rerun made no
-          # progress (persistent errors are reported, not retried forever)
+          # progress on persistent errors (reported, not retried forever). Quota, rate-limit
+          # and outage errors pass, so such a run is never complete (D-127).
+          temp="resting [0-9]+ min|quota|RateLimitError|\b429\b|retired for today|too many requests|CIRCUIT OPEN"
           if [ "$rc" = "0" ] && [ -n "$line" ] && ! grep -q "STOPPED" run.txt \
-             && { [ "${errs:-1}" = "0" ] || [ "${done_n:-1}" = "0" ]; }; then
+             && { [ "${errs:-1}" = "0" ] || { [ "${done_n:-1}" = "0" ] && ! grep -qiE "$temp" run_full.txt; }; }; then
             echo "complete=true" >> "$GITHUB_OUTPUT"
           else
             echo "complete=false" >> "$GITHUB_OUTPUT"
@@ -124,6 +134,9 @@ jobs:
       - name: Free evaluation chain (validation only, no paid calls)
         if: steps.run.outputs.complete == 'true'
         run: |
+          # calibrate needs the difficulty estimator (D-127: the plain install lacked it)
+          pip install -q torch --index-url https://download.pytorch.org/whl/cpu
+          pip install -q -e ".[estimator]"
           set +e
           mkdir -p logs _data/reports
           step() { n=$1; shift; "$@" > "logs/$n.log" 2>&1; rc=$?
@@ -149,6 +162,15 @@ jobs:
           fi
           bash scripts/hard_verify_save.sh "hard_B evaluation chain"
           gh workflow disable hard-verify.yml || true
+
+      - name: Record minutes
+        if: always()
+        run: |
+          used=$(( ( $(date +%s) - T0 ) / 60 + 2 ))
+          python3 scripts/actions_budget.py add $used --file _budget/BUDGET.json | tee -a "$GITHUB_STEP_SUMMARY"
+          cd _budget
+          git -c user.name=cascade-cloud -c user.email=cascade-cloud@users.noreply.github.com commit -qam "budget +$used min (hard-verify)" || true
+          for i in 1 2 3; do git pull -q --rebase origin data-budget && git push -q origin HEAD:data-budget && break; sleep 5; done
 
       - name: Start the next run
         if: steps.gate.outputs.go == 'true' && steps.run.outputs.complete != 'true'

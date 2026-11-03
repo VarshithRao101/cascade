@@ -23,6 +23,24 @@ from pathlib import Path
 
 SAVE_EVERY_S = 1800
 SUMMARY_RE = re.compile(r"^run \S+: done=(\d+) skipped=\d+ errors=(\d+)", re.M)
+# Quota, rate-limit and outage errors pass; a run that hit them is never complete (D-127).
+TEMPORARY_RE = re.compile(r"resting \d+ min|quota|RateLimitError|\b429\b|retired for today|"
+                          r"too many requests|CIRCUIT OPEN", re.I)
+# Follow-up commands (calibrate) need the difficulty estimator; CPU torch keeps it small.
+POST_DEPS = ["python -m pip install -q torch --index-url https://download.pytorch.org/whl/cpu",
+             "python -m pip install -q -e .[estimator]"]
+
+
+def is_complete(rc: int, out: str) -> tuple[bool, int | None, int | None]:
+    """(complete, done, errors) of a job run. Complete = the command ran to its end without a
+    STOPPED line, and nothing failed, or a rerun made no progress on persistent errors (those
+    are reported, not retried forever). D-127: an all-quota rerun (done=0) is NOT complete;
+    before, it marked N4 done at 60%."""
+    m = list(SUMMARY_RE.finditer(out))
+    done_n, errs = (int(m[-1].group(1)), int(m[-1].group(2))) if m else (None, None)
+    if rc != 0 or not m or "STOPPED" in out:
+        return False, done_n, errs
+    return errs == 0 or (done_n == 0 and not TEMPORARY_RE.search(out)), done_n, errs
 
 
 def sh(cmd: str, log: Path | None = None, timeout_s: float | None = None) -> tuple[int, str]:
@@ -128,13 +146,15 @@ def main() -> int:
     stop.set()
     t.join(timeout=5)
     print("\n".join(out.splitlines()[-25:]))
-    m = list(SUMMARY_RE.finditer(out))
-    done_n, errs = (int(m[-1].group(1)), int(m[-1].group(2))) if m else (None, None)
-    complete = (rc == 0 and m and "STOPPED" not in out and (errs == 0 or done_n == 0))
+    complete, done_n, errs = is_complete(rc, out)
     state = "done" if complete else "run"
     if complete:
         reports = jdir / "reports"
         reports.mkdir(exist_ok=True)
+        if job.get("post"):
+            for i, cmd in enumerate(POST_DEPS, 1):
+                prc, _ = sh(cmd, reports / f"post_deps_{i}.log")
+                print(f"post deps: rc={prc}  {cmd}")
         for i, cmd in enumerate(job.get("post", []), 1):
             prc, _ = sh(cmd, reports / f"post_{i:02d}.log")
             print(f"post {i}: rc={prc}  {cmd}")

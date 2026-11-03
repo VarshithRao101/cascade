@@ -33,8 +33,10 @@ def run_once() -> None:
         if cfg:
             args += ["--config-dir", cfg]
         try:
+            # no console window (D-111): a closed console killed probes with 0xC000013A (D-127)
             p = subprocess.run(args, cwd=ROOT, capture_output=True, text=True,
-                               encoding="utf-8", errors="replace", timeout=3600)
+                               encoding="utf-8", errors="replace", timeout=3600,
+                               creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             lines = [ln for ln in (p.stdout + p.stderr).splitlines()
                      if ln.strip() and "LiteLLM" not in ln and "Loading weights" not in ln
                      and "cost map" not in ln]

@@ -1,6 +1,6 @@
 # Documentation Index
 
-Last updated: 2026-10-02. Every doc has one owner topic. When something changes, edit the owning doc and link to it from the others; don't duplicate content.
+Last updated: 2026-11-03. Every doc has one owner topic. When something changes, edit the owning doc and link to it from the others; don't duplicate content.
 
 ## Reading order for a new session
 1. [../CLAUDE.md](../CLAUDE.md): rules, status, environment
@@ -39,6 +39,8 @@ Last updated: 2026-10-02. Every doc has one owner topic. When something changes,
 | 23 | [23_ORIGINAL_SPECS.md](23_ORIGINAL_SPECS.md) | Summary of the two source specs the user supplied, and how they were reconciled |
 | 24 | [24_MEASURED_RESULTS.md](24_MEASURED_RESULTS.md) | All results measured on real models: headline, guarantee validity, N5 on real outputs, ablations, limits |
 | — | [failure_mining.md](failure_mining.md) | Failure-mining template; filled in after every run |
+| — | [CLOUD_RUN.md](CLOUD_RUN.md) | Cloud runbook for the hard-benchmark labels (superseded by D-122 workflows) |
+| — | [DAILY_TRAINING_COMMITS.md](DAILY_TRAINING_COMMITS.md) | The owner's daily commit generator (not part of CASCADE) |
 
 ## Doc rules
 - Dates are absolute (YYYY-MM-DD).

@@ -106,6 +106,7 @@ def collect_verifier_labels(rt: Runtime, splits: list[str], verifier_ids: list[s
     labeled = load_labeled(rt, splits, datasets, items=items)
     answers = {(lab.item.id, lab.executor_id): lab for lab in labeled}
     have = _existing(rt)
+    planned: list[tuple[_Label, str]] = []  # the whole plan, finished jobs included
     jobs: list[tuple[_Label, str]] = []
     skipped = 0
     composites = [vid for vid in vids if vcfg[vid].kind == "all"]
@@ -115,15 +116,21 @@ def collect_verifier_labels(rt: Runtime, splits: list[str], verifier_ids: list[s
             v = vcfg[vid]
             if v.kind == "agreement" and v.executor == lab.executor_id:
                 continue  # a model agreeing with itself is not a second opinion
+            planned.append((lab, vid))
             if (lab.item.id, lab.executor_id, vid) in have:
                 skipped += 1
                 continue
             jobs.append((lab, vid))
-    est = plan_judges(rt, jobs)
+    # The approval code hashes the whole plan, so a resumed run keeps the approved code
+    # (D-127). Hashing only the jobs left changed the code after every partial run.
+    est = plan_judges(rt, planned)
+    left = plan_judges(rt, jobs)
+    est.left_calls, est.left_usd = left.total_calls, left.total_usd
     summ = VLabelSummary(skipped_existing=skipped)
     if dry_run:
         return est, summ
-    check_approval(est, approve)
+    if left.paid:  # nothing paid left to run -> no approval needed (free verifiers only)
+        check_approval(est, approve)
     summ.run_id = rt.pipeline.start_run(setup="VLABEL", meta={"verifiers": vids,
                                                              "splits": splits,
                                                              "estimate_usd": est.total_usd})
