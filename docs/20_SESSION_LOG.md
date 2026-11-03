@@ -286,3 +286,4 @@ P2 starts on "next".
 - Done (D-127): cloud schedules/push triggers off (manual runs only), local CASCADE tasks disabled; fixes (a)-(f) in D-127 with tests (judge plan code survives resume; queue completion rule). Judge plan code back to the approved 61eba569 on the cloud state. n4_x2 set back to run (queue paused).
 - Tests (fresh worktree): 393 passed, 12 skipped (7 need the mock world, 5 need pulled datasets), 0 failed; lint clean. Autosync watcher not running (owner stopped it 2026-10-05); not restarted.
 - Open: owner restart order (judge first or N4 first: they share the xKiro daily quota); hard_A quota; main-world recalibration; tie-break votes on the laptop GPU; patent filing before the paper.
+- Paper v2 reviewed (owner asked for an acceptance rating): rigorous and honest; main weakness the easy benchmarks (cheapest within ~2 pts of strongest). Owner: "Yes, restart judge" -> D-128 (hard-verify every 3 h; everything else still paused).
