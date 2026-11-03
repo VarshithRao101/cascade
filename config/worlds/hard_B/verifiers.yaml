@@ -24,4 +24,3 @@ verifiers:
 pairing:
   t1a: judge-sonnet
   t1b: judge-sonnet
-  t2a: judge-sonnet

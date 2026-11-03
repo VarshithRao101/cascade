@@ -69,6 +69,10 @@ def test_huge_powers_are_skipped_not_computed():
 
     t0 = time.monotonic()
     assert check_step("2^(10^9)", "5") is None  # too large to check: not applicable
+    assert check_step("2012^(2012^(2013))", "5") is None  # a tower (froze evalf, found live)
+    assert check_step("(2012^(2012))^(2012^(2012))", "5") is None
+    assert check_step("(-14)(-1) - 0^2", "14") is None  # implicit product: not readable
+    assert check_step("8(251^3+251^3)", "5") is None
     assert time.monotonic() - t0 < 2
     assert check_step("2^10", "1024") is True and check_step("2^10", "1000") is False
     assert check_step("3^4 + 2", "83") is True and check_step("(1/3)^2", "0.11") is True

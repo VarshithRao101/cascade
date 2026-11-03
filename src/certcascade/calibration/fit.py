@@ -265,10 +265,14 @@ def families_for(cal: Sequence[CalPoint], min_family_n: int = 100) -> dict[str, 
 HEADROOM = float(os.environ.get("CASCADE_HEADROOM", "0") or 0)
 PRUNE_DOMINATED = True  # D-085 ablation flag: drop dominated executors from a family's ladder
 PRUNE_MIN_TRAIN = 30  # need this many complete TRAIN points per family before pruning
+# D-131 ablation flag (off: every reported main-suite result uses the D-085 rule): an executor
+# is also dropped when an EARLIER kept one dominates it. On the hard suite the price order put
+# t1b before t1a, and t1b is both more accurate and cheaper, so t1a stayed as a useless rung.
+PRUNE_SYMMETRIC = os.environ.get("CASCADE_PRUNE_SYMMETRIC", "0") == "1"
 
 
 def prune_ladder(train: Sequence[CalPoint], executors: list[str],
-                 min_n: int = PRUNE_MIN_TRAIN) -> list[str]:
+                 min_n: int = PRUNE_MIN_TRAIN, symmetric: bool | None = None) -> list[str]:
     """Drop every non-strongest executor that a LATER executor dominates on TRAIN: the later
     one is at least as accurate AND no dearer per correct answer (mean cost / accuracy, over
     items labelled for all executors). Uses TRAIN only, so the calibration-split certificate
@@ -281,8 +285,18 @@ def prune_ladder(train: Sequence[CalPoint], executors: list[str],
     acc = {e: sum(p.correct[e] for p in pts) / len(pts) for e in executors}
     cost = {e: sum(p.cost[e] for p in pts) / len(pts) for e in executors}
     per_ok = {e: cost[e] / acc[e] if acc[e] > 0 else float("inf") for e in executors}
-    keep = [e for i, e in enumerate(executors[:-1])
-            if not any(acc[h] >= acc[e] and per_ok[h] <= per_ok[e] for h in executors[i + 1:])]
+    symmetric = PRUNE_SYMMETRIC if symmetric is None else symmetric
+
+    def dominates(h: str, e: str) -> bool:
+        return acc[h] >= acc[e] and per_ok[h] <= per_ok[e]
+
+    keep: list[str] = []
+    for i, e in enumerate(executors[:-1]):
+        if any(dominates(h, e) for h in executors[i + 1:]):
+            continue
+        if symmetric and any(dominates(h, e) for h in keep):
+            continue
+        keep.append(e)
     return keep + [executors[-1]]
 
 

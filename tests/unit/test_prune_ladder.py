@@ -42,3 +42,14 @@ def test_dominated_per_correct_answer_even_if_slightly_cheaper():
            + _pts({"t1a": 1, "t1b": 1, "t2a": 0, "t3a": 1},
                   {"t1a": 0.1, "t1b": 0.3, "t2a": 3.32, "t3a": 3.43}, n=12))
     assert prune_ladder(pts, EX) == ["t1a", "t1b", "t3a"]
+
+
+def test_symmetric_flag_drops_a_rung_dominated_by_an_earlier_one():
+    """D-131: price order put t1b before t1a on the hard suite, and t1b was both more accurate
+    and cheaper; the D-085 rule (later executors only) kept t1a, the symmetric flag drops it."""
+    ex = ["t1b", "t1a", "t3a"]
+    pts = (_pts({"t1b": 1, "t1a": 0, "t3a": 1}, {"t1b": 0.3, "t1a": 1.3, "t3a": 8.0}, n=30)
+           + _pts({"t1b": 1, "t1a": 1, "t3a": 0}, {"t1b": 0.3, "t1a": 1.3, "t3a": 8.0}, n=10)
+           + _pts({"t1b": 0, "t1a": 0, "t3a": 1}, {"t1b": 0.3, "t1a": 1.3, "t3a": 8.0}, n=10))
+    assert prune_ladder(pts, ex) == ex                      # default: unchanged behaviour
+    assert prune_ladder(pts, ex, symmetric=True) == ["t1b", "t3a"]

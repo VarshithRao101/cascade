@@ -47,6 +47,25 @@ def _normalize(expr: str) -> str | None:
     return e if _SAFE.match(e.replace("**", "*")) else None
 
 
+def _float_tree(node) -> float:
+    """Float value of an UNEVALUATED SymPy tree of numbers, +, * and **. Python floats overflow
+    at once (OverflowError) where SymPy would build an exact huge integer or, in evalf, work
+    out the exponent of a tower such as 2012**(2012**2013) first."""
+    if node.is_Number:
+        return float(node)
+    vals = [_float_tree(a) for a in node.args]
+    if node.is_Add:
+        return math.fsum(vals)
+    if node.is_Mul:
+        return math.prod(vals)
+    if node.is_Pow:
+        v = vals[0] ** vals[1]
+        if isinstance(v, complex):  # e.g. a negative base with a fractional exponent
+            raise ValueError("not a real number")
+        return v
+    raise ValueError(f"unsupported node {type(node).__name__}")
+
+
 def _value(expr: str) -> float | None:
     import sympy
 
@@ -54,13 +73,13 @@ def _value(expr: str) -> float | None:
     if e is None or not any(ch.isdigit() for ch in e):
         return None
     try:
-        if "**" in e:  # D-129: an exact 2**(10**9) builds a huge integer while holding the GIL
-            # (froze a hard_B verifier run); powers are evaluated numerically instead
-            v = float(sympy.sympify(e, rational=True, evaluate=False).evalf())
+        if "**" in e:  # D-129: exact powers like 2**(10**9) held the GIL and froze a hard_B
+            # verifier run (towers froze evalf too); powers are evaluated in floats instead
+            v = _float_tree(sympy.sympify(e, rational=True, evaluate=False))
             return v if math.isfinite(v) else None  # too large to check, not wrong
         return float(sympy.sympify(e, rational=True).evalf())
     except (sympy.SympifyError, TypeError, ValueError, ZeroDivisionError, SyntaxError,
-            OverflowError):
+            OverflowError, AttributeError):  # evaluate=False: '8(3+1)' raises AttributeError
         return None
 
 

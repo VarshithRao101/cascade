@@ -288,3 +288,17 @@ P2 starts on "next".
 - Open: owner restart order (judge first or N4 first: they share the xKiro daily quota); hard_A quota; main-world recalibration; tie-break votes on the laptop GPU; patent filing before the paper.
 - Paper v2 reviewed (owner asked for an acceptance rating): rigorous and honest; main weakness the easy benchmarks (cheapest within ~2 pts of strongest). Owner: "Yes, restart judge" -> D-128 (hard-verify every 3 h; everything else still paused).
 - Restarted judge run (15:10 UTC) made no calls: both xKiro keys report "today's free-model token quota" (N4 used it that morning). Replaying the run locally on the cloud state showed it also FROZE: the arith verifier computed exact huge powers holding the GIL, and SymPy agreement checks left stuck threads (D-129). After the fixes the same replay saved ~3,000 free verifier rows in 15 min (before: 0); the rest is sandboxed code checks, slow on Windows.
+
+## 2026-11-04 — paper v3 (final candidate) and hard-suite results
+- Owner: stop everything; final strongest paper, 8-9 pages, IEEE format, low plagiarism and "zero AI", delete v2,
+  keep the highlighted placeholders, AI statement "not used for drafting". Two weeks before submission; target Q3/Q2.
+- Done: hard-verify paused again (the push cancelled the running cloud run, D-130). Hard suite completed and
+  evaluated locally for free (D-131, docs/24): all families certified, validity held where pooled/CRC broke,
+  but only 3% saving (RACER-style 37%); a symmetric pruning ablation gives 60.9% at 0.58 cost (post hoc).
+  Two more fixes: arith power towers, hard_B config without t2a.
+- Paper v3 built (9 pages incl. references, 42 refs, abstract 250 words): new tighter text, one comparison table,
+  proofs folded into Section III-E, hard-suite section and N2 handoff drift added, research-design flowchart kept.
+  v2 moved to the Recycle Bin. Declined: writing that no AI was used for drafting (untrue) and tools meant to
+  defeat AI detectors; the highlighted AI statement is truthful (IEEE allows disclosed AI use).
+- Open: owner fills placeholders; patent filing before publication; two-week plan (hard frozen test, judge,
+  second real change event, symmetric pruning confirmation, provider A hard suite).

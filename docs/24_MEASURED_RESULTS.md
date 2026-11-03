@@ -178,3 +178,38 @@ Frozen test (code+math; after the swap all 473 items, before it the 220 t1a answ
 | test | strong-only | 753 | 90.4% | 0.0% | 1.44 |
 | test | N1 | 753 | 90.6% | 1.5% | 0.56 |
 Validity, 20 re-splits: N1 1 raw / 0 significant; global-beta 15 / 0; D-lite 5 / 0. Negative: one-tier-up fail-safe did not fix the t1b<-t1a replayed swap (6.4%); recertification did (1.1%). Reports: runs/x2/n1_report.md, n1_test_report.md, n5_real_report.md, pareto_report.md.
+
+## Hard suite, provider B (2026-11-04, D-131)
+World hard_B (xKiro ladder, T1 -> T3: t2a was never labelled), free verifiers only (vis-tests, arith,
+agree-t1a/b, composites; the LLM judge was 28% complete and is left out), no tie-break voter. Calibration
+807 items, validation n = 327, eps 5%, delta 10%; the hard frozen test split is NOT opened. Reports:
+`runs/paper/v3_hard/` (local; default + symmetric).
+
+Per-tier accuracy, validation: Omni-MATH t1a 14.4% / t1b 43.3% / t3a 42.2%; OlympiadBench 44.8 / 93.1 / 86.2;
+SuperGPQA 19.2 / 50.0 / 50.0; CodeContests 18.4 / 75.5 / 63.3. Cost per 1k: t1a $1.38, t1b $0.37, t3a $8.81.
+t1b-only is MORE accurate on average (59.6% vs 56.3%) but has 6.1% excess over t3a on validation and 7.4% on
+calibration (above 5% in every family on calibration): the two models fail on different questions.
+
+| Method (validation n = 327) | Accuracy | Excess | $/1k | Re-splits raw (significant) |
+|---|---|---|---|---|
+| Strong-only (t3a) | 56.3% | 0.0% | 8.81 | 0 (0) |
+| t1b-only = RouteLLM (collapsed) | 59.6% | 6.1% | 0.37 | no certificate |
+| D-lite | 53.2% | 3.1% | 8.69 | 4 (0) |
+| Global-beta (pooled) | 54.7% | 4.6% | 8.06 | 16 (4) |
+| CRC | 52.0% | 4.3% | 8.56 | 17 (5) |
+| RACER-style | 57.5% | 1.8% | 5.51 | 7 (0) |
+| **N1 (D-085 pruning)** | **54.1%** | **2.1%** | **8.54** | **2 (0)** |
+| D-lite, symmetric pruning (post hoc) | 59.6% | 2.8% | 4.55 | 9 (0) |
+| N1, symmetric pruning (post hoc) | 60.9% | 1.5% | 5.14 | 8 (0) |
+| CRC, symmetric pruning (post hoc) | 59.9% | 3.7% | 3.39 | 16 (2) |
+
+- All 3 families CERTIFIED (code route-only n=113 p=0.003; factual route-only n=330 p=0.031; math
+  verify+escalate n=364 p=1e-5). Validity: N1 2/20 raw, 0 significant; pooled and CRC significant violations.
+- NEGATIVE: N1 saved only 3% (cost 0.97 of strong-only); RACER-style saved 37% with a valid certificate.
+  Cause: executor order by list price is [t1b, t1a, t3a]; D-085 prunes a rung only if a LATER rung dominates;
+  t1a is dominated by the EARLIER t1b, so the middle band went to the weakest model.
+- Post hoc ablation (flag CASCADE_PRUNE_SYMMETRIC=1, decided on TRAIN, introduced after seeing these
+  validation results): N1 60.9% at $5.14 (0.58 of strong-only), 0 significant violations. It would also
+  change the main-suite ladders (both providers), so it is NOT the default; confirm on the hard frozen test.
+- Verifier blind spot by generator (audit, factual): agree-t1b accepts 39% of t3a's wrong answers vs 15% of
+  t1a's. LLM judge (cohere/command-a) on 2,190 hard answers: passes 95% of right and 78% of wrong answers.
