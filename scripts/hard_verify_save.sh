@@ -11,6 +11,9 @@ python -c "import sqlite3; s=sqlite3.connect('runs/hard_B/cascade.db'); d=sqlite
   cd _data
   git config user.name "cascade-cloud"
   git config user.email "cascade-cloud@users.noreply.github.com"
+  # commit on top of the latest branch tip, keeping this run's files: a save pushed meanwhile
+  # (e.g. by a run this one replaced) must not make our push fail (D-129)
+  git fetch -q origin data-hard-b && git reset -q --soft FETCH_HEAD
   git add -A
   git commit -q -m "$msg: $(sed -n 3p VERIFY_PROGRESS.md | tr -d '*')" || true
   for i in 1 2 3; do git push -q origin HEAD:data-hard-b && break; sleep 10; done

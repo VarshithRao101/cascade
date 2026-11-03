@@ -54,8 +54,13 @@ def _value(expr: str) -> float | None:
     if e is None or not any(ch.isdigit() for ch in e):
         return None
     try:
+        if "**" in e:  # D-129: an exact 2**(10**9) builds a huge integer while holding the GIL
+            # (froze a hard_B verifier run); powers are evaluated numerically instead
+            v = float(sympy.sympify(e, rational=True, evaluate=False).evalf())
+            return v if math.isfinite(v) else None  # too large to check, not wrong
         return float(sympy.sympify(e, rational=True).evalf())
-    except (sympy.SympifyError, TypeError, ValueError, ZeroDivisionError, SyntaxError):
+    except (sympy.SympifyError, TypeError, ValueError, ZeroDivisionError, SyntaxError,
+            OverflowError):
         return None
 
 

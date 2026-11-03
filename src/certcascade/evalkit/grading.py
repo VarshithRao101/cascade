@@ -11,8 +11,11 @@ from __future__ import annotations
 
 import concurrent.futures as cf
 import logging
+import multiprocessing
 import re
 import threading
+import time
+from concurrent.futures.process import BrokenProcessPool
 
 from certcascade.evalkit.datasets import Item
 from certcascade.executors.sandbox import run_python_patient as run_python
@@ -46,6 +49,62 @@ def guarded(work, default):
                 pool.shutdown(wait=False, cancel_futures=False)
                 _POOL = cf.ThreadPoolExecutor(max_workers=2)
         return default
+
+
+# D-129: comparing two MODEL answers (agreement checks) can keep SymPy busy for minutes. A
+# thread cannot be stopped, so under `guarded` the stuck threads piled up and starved the whole
+# process: the hard_B judge run stalled twice. Such calls run in worker processes instead, and
+# a call over the limit kills its pool.
+PROC_WORKERS = 4
+_PROC: dict[str, cf.ProcessPoolExecutor | None] = {"pool": None}
+_PROC_LOCK = threading.Lock()
+
+
+def _proc_pool() -> cf.ProcessPoolExecutor:
+    with _PROC_LOCK:
+        if _PROC["pool"] is None:  # spawn, not fork: the parent runs many threads
+            _PROC["pool"] = cf.ProcessPoolExecutor(
+                max_workers=PROC_WORKERS, mp_context=multiprocessing.get_context("spawn"))
+        return _PROC["pool"]
+
+
+def _drop_pool(pool: cf.ProcessPoolExecutor, kill: bool) -> None:
+    with _PROC_LOCK:
+        if _PROC["pool"] is not pool:
+            return
+        _PROC["pool"] = None
+    if kill:  # no public way to stop a running worker before Python 3.14
+        for p in list((pool._processes or {}).values()):
+            p.kill()
+    pool.shutdown(wait=False, cancel_futures=True)
+
+
+def isolated(fn, args: tuple, default):
+    """Run the top-level function `fn(*args)` in a worker process, with a MATH_TIMEOUT_S limit
+    on its running time (waiting for a free worker does not count). Over the limit the pool is
+    killed and `default` returned. A call whose pool was killed by ANOTHER call's timeout is
+    resubmitted, so it is never answered by `default` because of someone else."""
+    for _ in range(3):
+        pool = _proc_pool()
+        started = None
+        try:
+            fut = pool.submit(fn, *args)
+            while True:
+                try:
+                    return fut.result(timeout=0.2)
+                except cf.TimeoutError:
+                    if fut.running():
+                        started = started or time.monotonic()
+                        if time.monotonic() - started > MATH_TIMEOUT_S:
+                            break
+        except (BrokenProcessPool, RuntimeError):  # killed or shut down by another call
+            _drop_pool(pool, kill=False)
+            continue
+        with _PROC_LOCK:
+            TIMEOUTS["count"] += 1
+        _drop_pool(pool, kill=True)
+        return default
+    return default
 
 
 def _to_float(s: str) -> float | None:

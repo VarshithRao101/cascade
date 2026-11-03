@@ -13,7 +13,7 @@ from certcascade.evalkit.grading import (
     _to_float,
     extract_mc,
     extract_numeric,
-    guarded,
+    isolated,
 )
 
 
@@ -24,16 +24,18 @@ def question_of(task: ExecTask) -> str:
     return task.messages[-1].content
 
 
-def _math_equal(a: str, b: str) -> bool:
+def _math_equal_work(a: str, b: str) -> bool:
+    """Runs in a worker process (top level, so it can be pickled)."""
     from math_verify import verify
 
     from certcascade.evalkit.grading import parse_answer
 
-    def work() -> bool:
-        pa, pb = parse_answer(a), parse_answer(b)
-        return bool(pa and pb and verify(pa, pb, timeout_seconds=None))
+    pa, pb = parse_answer(a), parse_answer(b)
+    return bool(pa and pb and verify(pa, pb, timeout_seconds=None))
 
-    return guarded(work, False)
+
+def _math_equal(a: str, b: str) -> bool:
+    return isolated(_math_equal_work, (a, b), False)  # killable: SymPy can run for minutes
 
 
 def _pair(xa, xb, a: str, b: str):

@@ -19,7 +19,8 @@ on:
 
 concurrency:
   group: hard-verify
-  cancel-in-progress: false
+  # a pushed fix of this workflow replaces a running (possibly stuck) run; schedules never do
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 permissions:
   contents: write

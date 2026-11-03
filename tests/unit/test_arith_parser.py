@@ -61,3 +61,14 @@ def test_wrong_steps_are_caught(text, left):
 def test_chained_right_side_is_read_whole():
     assert ("10 × 2/3", "20/3") in steps("10 × 2/3 = 20/3 L")
     assert check_step("10 × 2/3", "20/3") is True
+
+
+def test_huge_powers_are_skipped_not_computed():
+    """D-129: an exact 2^(10^9) froze a hard_B verifier run (huge integer, GIL held)."""
+    import time
+
+    t0 = time.monotonic()
+    assert check_step("2^(10^9)", "5") is None  # too large to check: not applicable
+    assert time.monotonic() - t0 < 2
+    assert check_step("2^10", "1024") is True and check_step("2^10", "1000") is False
+    assert check_step("3^4 + 2", "83") is True and check_step("(1/3)^2", "0.11") is True
