@@ -1,4 +1,4 @@
-# hard_B verifier labels — 2026-11-03 17:32 UTC
+# hard_B verifier labels — 2026-11-03 18:02 UTC
 
 **judge: 2,190 / 7,785 answers (28.1%)**
 
